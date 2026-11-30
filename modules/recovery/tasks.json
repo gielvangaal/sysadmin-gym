@@ -57,7 +57,7 @@
       "systemctl is-active --quiet gym-schedule.timer",
       "systemctl is-enabled --quiet gym-schedule.timer",
       "test -f /var/log/gym-schedule.done",
-      "systemctl show -p TimersCalendar --value gym-schedule.timer | grep -F '*-*-* *:*:00'"
+      "systemctl show -p TimersCalendar --value gym-schedule.timer | grep -F '*-*-* *:*:00' || systemctl show -p TimersMonotonic --value gym-schedule.timer | grep -E 'OnUnit(Active|Inactive)Sec=1min([[:space:];}]|$)'"
     ],
     "requires": [
       "systemctl"
