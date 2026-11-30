@@ -237,7 +237,7 @@
     "hint": "Review nmcli IPv4 DNS and DNS search properties.",
     "setup": "{network_prepare}",
     "checks": [
-      "p=$(nmcli -g GENERAL.CONNECTION device show enp7s0) && test -n \"$p\" && test \"$p\" != \"--\" && nmcli -g ipv4.dns con show \"$p\" | grep -Eq '(^|[,[:space:]])192\\.0\\.2\\.53($|[,[:space:]])' && nmcli -g ipv4.dns con show \"$p\" | grep -Eq '(^|[,[:space:]])198\\.51\\.100\\.53($|[,[:space:]])' && nmcli -g ipv4.dns-search con show \"$p\" | grep -Eq '(^|[,[:space:]])gym\\.test($|[,[:space:]])' && nmcli -g IP4.DNS device show enp7s0 | grep -Fx 192.0.2.53 && nmcli -g IP4.DNS device show enp7s0 | grep -Fx 198.51.100.53 && nmcli -g IP4.DOMAIN device show enp7s0 | grep -Fx gym.test"
+      "p=$(nmcli -g GENERAL.CONNECTION device show {iface}) && test -n \"$p\" && test \"$p\" != \"--\" && nmcli -g ipv4.dns con show \"$p\" | grep -Eq '(^|[,[:space:]])192\\.0\\.2\\.53($|[,[:space:]])' && nmcli -g ipv4.dns con show \"$p\" | grep -Eq '(^|[,[:space:]])198\\.51\\.100\\.53($|[,[:space:]])' && nmcli -g ipv4.dns-search con show \"$p\" | grep -Eq '(^|[,[:space:]])gym\\.test($|[,[:space:]])' && nmcli -g IP4.DNS device show {iface} | grep -Fx 192.0.2.53 && nmcli -g IP4.DNS device show {iface} | grep -Fx 198.51.100.53 && nmcli -g IP4.DOMAIN device show {iface} | grep -Fx gym.test"
     ],
     "requires": [
       "nmcli"
