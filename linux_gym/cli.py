@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Linux Gym v3 — stdlib-only RHEL CLI."""
+"""Sysadmin Gym v5 CLI for native RHEL practice."""
 import argparse, json, os, random, shutil, socket, subprocess, sys, tarfile, tempfile, time, ipaddress, math
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from .catalog import TASKS
 from .adaptive import config, read_history, record, weight_for, summary
 from .english import prompt_for, hint_for
+from . import workbench, native
 ROOT=Path(__file__).resolve().parent.parent
-WORK=ROOT/'workspace'; BACKUPS=ROOT/'backups'; PROGRESS=ROOT/'progress.json'; SESSION=ROOT/'session.json'
+WORK=ROOT/'workspace'; BACKUPS=ROOT/'backups'; PROGRESS=ROOT/'progress'/'legacy.json'; SESSION=ROOT/'session.json'
 CATEGORIES={'permissions','files','shell','network','observe'}
 
 def run(*cmd):
@@ -49,29 +50,53 @@ def seed_workspace():
     (WORK/'web'/'health.txt').write_text('linux-gym-ok\n')
     (WORK/'numbers.txt').write_text('20\n3\n100\n5\n12\n')
 
-def choose_tasks(count,system):
+def tools_available(task):
+    required = task.get('requires', [])
+    if isinstance(required, str):
+        required = [required]
+    if not all(shutil.which(tool) for tool in required):
+        return False
+    operation = task.get('operation')
+    if operation in workbench.namespace_labs.OPERATIONS:
+        return workbench.namespace_labs.available()
+    if operation in workbench.user_services.OPERATIONS:
+        return workbench.user_services.available()
+    if operation in ('acl', 'acl_inherit'):
+        return workbench.admin_files.acl_available(ROOT)
+    if operation == 'sftp_transfer':
+        return workbench.transfer_labs.sftp_server() is not None
+    return True
+
+def choose_tasks(count,system,iface=None,disk=None):
     cfg=config(ROOT)
     history=read_history(ROOT)
     round_no=history['rounds']+1
-    pool=[t for t in TASKS if t['group']!='system']
+    pool=[t for t in TASKS if tools_available(t) and t['kind'] not in ('cpu','journal','block') and (not t.get('interface') or iface) and (not t.get('disk') or disk)]
     modules=cfg['modules']
     selected=[]
-    # Explicit per-module quotas, with no duplicate exercise IDs.
+    def compatible(t):
+        return t['id'] not in {x['id'] for x in selected} and (not t.get('conflict') or t['conflict'] not in {x.get('conflict') for x in selected}) and (t['kind'] not in ('move','signal') or not any(x['kind']==t['kind'] for x in selected))
+    # Network and storage are part of every ordinary session, not optional labs.
     for module in modules:
         if not module.get('enabled',True) or round_no % module.get('every',1):
             continue
-        available=[t for t in pool if t['group']==module['name']]
-        for _ in range(min(module['count'],len(available))):
-            options=[t for t in available if t['id'] not in {x['id'] for x in selected}]
-            if not options:break
-            selected.append(pick(options,history,cfg))
-    if len(selected)>count:
-        # Keep explicit network quota and occasional TLS by trimming regular tasks.
-        while len(selected)>count:
-            idx=next((i for i in range(len(selected)-1,-1,-1) if selected[i]['group'] not in ('network','tls')),len(selected)-1)
-            selected.pop(idx)
+        groups=module.get('groups',[module['name']])
+        for _ in range(module['count']):
+            if len(selected)>=count:break
+            options=[t for t in pool if t['group'] in groups and compatible(t)]
+            # Prefer a real interface task once per round when a NIC is supplied.
+            if module['name']=='network' and iface and not any(x.get('interface') for x in selected):
+                options=[t for t in options if t.get('interface')] or options
+            elif module['name']=='network':
+                analysis=[t for t in options if t['kind'].startswith(('ipv6_','cidr_')) or t['kind'] in ('same_subnet','gateway_subnet')]
+                if analysis:options=analysis
+            # Prefer actual disk work when a disk is supplied.
+            if module['name']=='storage' and disk:
+                options=[t for t in options if t.get('disk')] or options
+            if options:selected.append(pick(options,history,cfg))
+    enabled={g for m in modules if m.get('enabled',True) for g in m.get('groups',[m['name']])}
     while len(selected)<count:
-        options=[t for t in pool if t['id'] not in {x['id'] for x in selected}]
+        options=[t for t in pool if t['group'] in enabled and compatible(t)]
         if not options:break
         selected.append(pick(options,history,cfg))
     random.shuffle(selected)
@@ -81,13 +106,32 @@ def pick(opts,history,cfg):
     weights=[weight_for(t,history,cfg) for t in opts]
     return random.choices(opts,weights=weights,k=1)[0]
 
-def prepare(t,i,port,iface):
+def prepare(t,i,port,iface,disk=None):
     rng=random.Random(i*199+int(time.time_ns()))
     t=dict(t); kind=t['kind']; target=WORK/f'ex{i:02}'
     t['target']=str(target); t['result']=str(WORK/'results'/f'ex{i:02}.txt'); t['port']=port
     t['iface']=iface
     t['variant']=t.get('variant','A')
     desc=t['description']
+    if kind in ('copy','move','hardlink','symlink','compare'):
+        t['source']=str(WORK/f'ex{i:02}-source.txt')
+        Path(t['source']).write_text('Linux Gym practice\n')
+    if kind.startswith('ipv6_'):
+        from . import ipv6
+        return ipv6.prepare(t,rng)
+    if kind == 'native':
+        return native.prepare(t,iface,disk)
+    if kind == 'workbench':
+        return workbench.prepare(t)
+    if kind=='practical':
+        from .practical import prepare as prepare_practical
+        return prepare_practical(t)
+    if kind=='config_recovery':
+        from .config_recovery import prepare as prepare_config
+        return prepare_config(t)
+    if kind=='file_audit':
+        from .file_audit import prepare as prepare_audit
+        return prepare_audit(t)
     if kind in ('mode','symbolic'):
         if t.get('is_dir'):target.mkdir()
         else:target.write_text('practice\n')
@@ -103,7 +147,7 @@ def prepare(t,i,port,iface):
             desc=desc.format(tree=WORK/'tree',result=t['result'])
         else:desc=desc.format(target=target)
     elif t['group']=='files':
-        src=WORK/'source.txt'; tree=WORK/'tree'; result=t['result'];
+        src=Path(t.get('source',WORK/'source.txt')); tree=WORK/'tree'; result=t['result'];
         texts={'copy':f'Kopieer {src} naar {result}.','move':f'Verplaats {src} naar {result}.','hardlink':f'Maak een hardlink {result} naar {src}.','symlink':f'Maak een symbolische link {result} naar {src}.','find_name':f'Zoek onder {tree} alle .log-bestanden en schrijf de BESTANDSNAMEN (één per regel, gesorteerd) naar {result}.','find_size':f'Zoek bestanden onder {tree} groter dan 1 MiB en schrijf hun namen naar {result}.','archive':f'Maak een gzip-tararchief {result} van de directory tree uit workspace.','extract':f'Pak het archief {WORK/"sample.tar.gz"} uit naar {target} (maak de directory eerst).','compare':f'Vergelijk source.txt met copy.txt en sla alleen het woord gelijk of verschillend op in {result}.','count_lines':f'Tel regels in application.log en sla uitsluitend het getal op in {result}.'}
         desc=texts[kind]
         if kind=='extract':
@@ -217,20 +261,34 @@ def scenario(t, fallback):
       'De verbinding moet automatisch actief worden bij een nieuwe start. Stel op deze verbinding geen gateway of DNS-server in.')
     return fallback
 
+def detect_devices():
+    """Choose real VM devices automatically; prefer a spare NIC and unused disk."""
+    routes=run('ip','-4','route','show','default').stdout.split()
+    primary=routes[routes.index('dev')+1] if 'dev' in routes else None
+    interfaces=sorted(p.name for p in Path('/sys/class/net').iterdir()
+                      if (p/'device').exists())
+    iface=next((name for name in interfaces if name!=primary),None)
+    if iface is None and interfaces:
+        iface=interfaces[0]
+    # Do not mistake the disk holding the running OS for a separate exercise disk.
+    # This is device selection, not a restriction on what the trainee can modify.
+    p=run('lsblk','-J','-p','-o','NAME,TYPE,MOUNTPOINTS')
+    disk=None
+    if p.returncode==0:
+        def mounted(node):
+            return any(node.get('mountpoints') or []) or any(mounted(c) for c in node.get('children',[]))
+        candidates=[d for d in json.loads(p.stdout)['blockdevices']
+                    if d['type']=='disk' and not mounted(d)]
+        if candidates:
+            disk=sorted(d['name'] for d in candidates)[0]
+    return iface,disk
+
 def start(args):
     if SESSION.exists():raise SystemExit('A session is already active. Run check or reset first.')
     if WORK.exists():raise SystemExit('A workspace already exists. Run reset first; existing files will not be overwritten.')
-    if args.system and os.geteuid()==0:raise SystemExit('Run Linux Gym as a regular user; use sudo only when completing tasks.')
-    if args.interface:
-        p=run('nmcli','-g','GENERAL.DEVICE','device','show',args.interface)
-        if p.returncode or args.interface=='lo':raise SystemExit('Invalid practice interface or nmcli is unavailable.')
-        # Refuse default-route NIC even when system tasks are selected.
-        default=run('ip','-4','route','show','default').stdout
-        if any(f'dev {args.interface}' in line.split(' metric ')[0] for line in default.splitlines()):raise SystemExit('REFUSED: this interface provides a default route. Use the secondary NIC.')
-    if args.system and not args.interface:raise SystemExit('--system requires --interface SECONDARY_NIC to protect SSH access.')
-    if args.lab and not args.system:raise SystemExit('--lab requires --system and --interface.')
-    if args.lab and not shutil.which('semanage'):raise SystemExit('SELinux lab requires semanage (policycoreutils-python-utils).' )
-    if args.system and (not shutil.which('firewall-cmd') or not shutil.which('nmcli')):raise SystemExit('System labs require NetworkManager and firewalld.')
+    if os.geteuid()==0:raise SystemExit('Run Linux Gym as a regular user; use sudo only when completing tasks.')
+    args.interface,args.disk=detect_devices()
+    subprocess.run(['sudo','-v'],check=True)
     if shutil.which('python3') is None:raise SystemExit('python3 is missing.')
     backup=snapshot();seed_workspace()
     if any(t['group']=='tls' for t in TASKS):
@@ -245,24 +303,41 @@ def start(args):
     port=rand_port()
     server=subprocess.Popen([sys.executable,'-m','http.server',str(port),'--bind','127.0.0.1','--directory',str(WORK/'web')],stdout=(WORK/'http.log').open('w'),stderr=subprocess.STDOUT,start_new_session=True)
     (WORK/'http.pid').write_text(str(server.pid))
-    selected=choose_tasks(args.count,args.system)
-    if not shutil.which('openssl'):selected=[t for t in selected if t['group']!='tls']
-    if args.system:
-        system_tasks=[t for t in TASKS if t['group']=='system']
-        selected[-2:]=system_tasks[:2]
-        if args.lab:
-            selected=selected[:max(0,args.count-4)]+system_tasks
-    tasks=[prepare(t,i,port,args.interface) for i,t in enumerate(selected,1)]
-    save_json(SESSION,{'tasks':tasks,'backup':str(backup),'started':time.time(),'port':port,'session_id':str(time.time_ns()),'check_number':0})
-    print(f'SYSADMIN GYM v3.2.0 — {len(tasks)} tasks | configuration inventory: {backup.name}\n')
+    selected=choose_tasks(args.count,False,args.interface,args.disk)
+    try:
+        tasks=[prepare(t,i,port,args.interface,args.disk) for i,t in enumerate(selected,1)]
+        save_json(SESSION,{'tasks':tasks,'backup':str(backup),'started':time.time(),'port':port,'session_id':str(time.time_ns()),'check_number':0})
+    except BaseException:
+        server.terminate()
+        server.wait()
+        workbench.stop_workers(WORK)
+        workbench.user_services.cleanup(WORK)
+        raise
+    print(f'SYSADMIN GYM v5.0.1 — {len(tasks)} tasks | configuration inventory: {backup.name}\n')
     for i,t in enumerate(tasks,1):print(f'{i}. [{t["group"]}] {t["description"]}\n')
     print('Commands: ./gym.sh check | ./gym.sh hint NUMBER | ./gym.sh reset')
-    if args.system:print('WARNING: reset does NOT revert system changes. Restore your VM snapshot if needed.')
+    print('Native RHEL session: reset does not revert system changes. Restore your VM snapshot when needed.')
 
 def expected(t):
-    kind=t['kind']; result=Path(t['result']); target=Path(t['target']); src=WORK/'source.txt'
+    kind=t['kind']; result=Path(t['result']); target=Path(t['target']); src=Path(t.get('source',WORK/'source.txt'))
     def content():return result.read_text().strip()
     def matches(value):return result.exists() and content()==str(value)
+    if kind.startswith('ipv6_'):
+        from . import ipv6
+        return ipv6.check(t)
+    if kind == 'native':
+        return native.check(t)
+    if kind == 'workbench':
+        return workbench.check(t)
+    if kind=='practical':
+        from .practical import check as check_practical
+        return check_practical(t)
+    if kind=='config_recovery':
+        from .config_recovery import check as check_config
+        return check_config(t)
+    if kind=='file_audit':
+        from .file_audit import check as check_audit
+        return check_audit(t)
     if kind in ('mode','symbolic'):return (target.stat().st_mode&0o7777)==int(t['mode'],8)
     if kind=='umask':
         m=int(t['mask'],8); f=Path(t['file']); d=Path(t['directory']);return f.is_file() and d.is_dir() and (f.stat().st_mode&0o777)==(0o666&~m) and (d.stat().st_mode&0o777)==(0o777&~m)
@@ -298,7 +373,7 @@ def expected(t):
         counts=Counter(s.split()[0] for s in acc)
         wanted=([f'{n} {ip}' for ip,n in sorted(counts.items())] if kind=='unique' else [ip for ip,n in sorted(counts.items(),key=lambda x:(-x[1],x[0]))[:3]])
         return result.exists() and [' '.join(x.split()) for x in result.read_text().splitlines()]==wanted
-    if kind=='count_error':return matches('4')
+    if kind=='count_error':return matches(sum('ERROR' in s for s in app))
     if kind=='head':return result.exists() and result.read_text().splitlines()==acc[:5]
     if kind=='redirect':return matches('stdout')
     if kind=='append':return result.exists() and result.read_text().splitlines()==['first','second']
@@ -313,9 +388,9 @@ def expected(t):
     if kind in ('cidr_network','cidr_hosts','same_subnet','cidr_broadcast','cidr_mask','gateway_subnet'):
         net=ipaddress.IPv4Network(f"{t['address']}/{t['prefix']}",strict=False)
         answers={'cidr_network':str(net.network_address),'cidr_hosts':str(max(0,net.num_addresses-2)),
-          'same_subnet':'JA' if ipaddress.IPv4Address(t['other']) in net else 'NEE',
+          'same_subnet':'YES' if ipaddress.IPv4Address(t['other']) in net else 'NO',
           'cidr_broadcast':str(net.broadcast_address),'cidr_mask':str(net.netmask),
-          'gateway_subnet':'JA' if ipaddress.IPv4Address(t['other']) in net else 'NEE'}
+          'gateway_subnet':'YES' if ipaddress.IPv4Address(t['other']) in net else 'NO'}
         return result.exists() and content().upper()==answers[kind]
     if kind.startswith('tls_'):
         cert=t['cert']
@@ -323,7 +398,7 @@ def expected(t):
         if p.returncode:return False
         from datetime import datetime, timezone
         output=p.stdout.splitlines()
-        if kind=='tls_verify':answer='JA'
+        if kind=='tls_verify':answer='YES'
         elif kind=='tls_subject':answer='sysadmin-gym.local'
         elif kind=='tls_issuer':answer='sysadmin-gym.local'
         else:
@@ -356,8 +431,8 @@ def expected(t):
     if kind=='mounts':return matches(run('findmnt','-n','-o','SOURCE','/').stdout.strip())
     if kind=='block':return result.exists() and bool(content()) # machine dependent, observational
     if kind=='largest':
-        try:return result.exists() and int(content())>0
-        except ValueError:return False
+        try:return matches(run('du','-sk',str(WORK/'tree')).stdout.split()[0])
+        except (ValueError,IndexError):return False
     if kind=='cpu':
         try:return result.exists() and int(content())>0
         except ValueError:return False
@@ -387,11 +462,12 @@ def expected(t):
 def check(args):
     session=load_json(SESSION,None)
     if not session:raise SystemExit('No active session.')
+    if any(t['kind']=='native' for t in session['tasks']):subprocess.run(['sudo','-v'],check=True)
     results=[]
     passed=0
     for i,t in enumerate(session['tasks'],1):
         try:ok=expected(t)
-        except (OSError,ValueError,IndexError,KeyError):ok=False
+        except (OSError,ValueError,IndexError,KeyError,subprocess.SubprocessError):ok=False
         print(f'{"PASS" if ok else "FAIL"} {i}. {t["id"]} ({t["kind"]})')
         passed+=ok
         results.append({'id':t['id'],'group':t['group'],'kind':t['kind'],'ok':bool(ok)})
@@ -406,12 +482,15 @@ def hint(args):
     session=load_json(SESSION,None)
     if not session:raise SystemExit('No active session.')
     if not (1<=args.number<=len(session['tasks'])):raise SystemExit('Invalid task number.')
-    print(f'HINT {args.number}: {hint_for(session["tasks"][args.number-1])}')
+    task=session['tasks'][args.number-1]
+    print(f'HINT {args.number}: {task["hint"] if task["kind"].startswith("ipv6_") else hint_for(task)}')
 
 def reset(args):
     session=load_json(SESSION,None)
-    if session and any(t['group']=='system' for t in session['tasks']):
-        raise SystemExit('System labs make persistent changes. Restore the VM snapshot in virt-manager on the HOST; reset will not undo this lab.')
+    if WORK.exists():
+        resources = workbench.storage_labs.busy_resources(WORK)
+        if resources:
+            raise SystemExit('Release active practice storage before reset: ' + ', '.join(resources))
     if session:
         pid_file=WORK/'http.pid'
         if pid_file.exists():
@@ -434,14 +513,17 @@ def reset(args):
         record(ROOT,{'event':'reset','session':session['session_id'],'checks':session.get('check_number',0),
                      'results':final})
     (ROOT/'last_check.json').unlink(missing_ok=True)
-    if WORK.exists():shutil.rmtree(WORK)
+    if WORK.exists():
+        workbench.stop_workers(WORK)
+        workbench.user_services.cleanup(WORK)
+        shutil.rmtree(WORK)
     print('Workspace cleared. Configuration inventories and progress are preserved.')
     print('NOTE: network, firewall, and system changes are NOT reverted automatically. Restore your VM snapshot if necessary.')
 
 def main():
     p=argparse.ArgumentParser(description='Sysadmin Gym — modular RHCSA practice')
     sub=p.add_subparsers(dest='command',required=True)
-    s=sub.add_parser('start');s.add_argument('--count',type=int,default=None);s.add_argument('--lab',action='store_true',help='Include SELinux context and tmpfs/fstab tasks (VM snapshot required)');s.add_argument('--system',action='store_true',help='Include nmcli and firewall tasks; secondary NIC only');s.add_argument('--interface',help='Name of secondary virtual NIC')
+    s=sub.add_parser('start');s.add_argument('--count',type=int,default=None)
     sub.add_parser('check');u=sub.add_parser('install');u.add_argument('archive');rb=sub.add_parser('rollback');rb.add_argument('module');h=sub.add_parser('hint');h.add_argument('number',type=int);sub.add_parser('reset');sub.add_parser('stats');sub.add_parser('list')
     a=p.parse_args()
     if a.command=='start':
@@ -463,5 +545,8 @@ def main():
         summary(ROOT)
     elif a.command=='list':
         from collections import Counter
-        print('Task catalog:',len(TASKS),'templates',dict(Counter(t['group'] for t in TASKS)))
+        groups = Counter(task['group'] for task in TASKS)
+        outcomes = {(task['group'], task['kind'], task.get('operation')) for task in TASKS}
+        print(f'Task catalog: {len(TASKS)} templates across {len(outcomes)} exercise families')
+        print(dict(groups))
 if __name__=='__main__':main()

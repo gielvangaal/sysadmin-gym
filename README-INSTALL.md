@@ -1,32 +1,14 @@
-# Sysadmin Gym 3.2.0 — installatie en updates
+# Clean installation
 
-## Eerste installatie (eenmalig)
+Build the archive on the Git checkout with `./scripts/package.sh`, transfer dist/sysadmin-gym-v5-0-1.tar.gz to the dedicated RHEL 10 VM and extract into a new directory. Optionally copy the existing progress/ directory into the new installation to retain history; a fresh installation works without it. Do not copy workspace/ or session.json from v4.
 
-1. Maak een backup van je VM-directory: `cp -a ~/linux-gym-v3 ~/linux-gym-v3-backup`.
-2. Pak `sysadmin-gym-v3.2.0-updatable.tar.gz` uit in je home-directory: `tar -xzf ~/Downloads/sysadmin-gym-v3.2.0-updatable.tar.gz -C ~`.
-3. `cd ~/sysadmin-gym && ./gym.sh list && ./gym.sh start`.
-
-De meegeleverde archiefinhoud is gebaseerd op je geüploade directory. Let op: deze eerste migratie neemt alleen de opgeslagen bestanden uit die upload mee; lokale wijzigingen sinds de upload moet je zelf veiligstellen. **Pak latere releases niet opnieuw over de volledige directory uit.**
-
-## Dagelijks
-
-`./gym.sh start`, `./gym.sh hint 1`, `./gym.sh check`, `./gym.sh reset`, `./gym.sh stats`.
-
-## Nieuwe oefenmoduleversie installeren
-
-Een updatebestand bevat uitsluitend `manifest.json` en `tasks.json`.
+Take a VM snapshot before starting. Use the console and give your normal user sudo privileges.
 
 ```bash
-./gym.sh install ~/Downloads/sysadmin-gym-network-3.2.1.tar.gz
-./gym.sh list
+./gym.sh stats
+./gym.sh start
+./gym.sh check
+./gym.sh reset
 ```
 
-Een module-installatie controleert de versie, compatibiliteit, ID-conflicten en veiligheid van het archief. De vorige module wordt opgeslagen in `module-backups/`. De installer past **nooit** `gym-config.json`, `history/`, `progress.json`, `backups/`, `session.json` of `workspace/` aan. Update niet tijdens een actieve sessie.
-
-Terugdraaien: `./gym.sh rollback network`.
-
-Een geheel nieuwe module moet ook als entry in `gym-config.json` worden gezet, bijvoorbeeld `{"name":"nieuw","enabled":true,"count":1,"every":2}`. Alleen bestaande opdrachtsoorten kunnen met een module-update worden toegevoegd: een geheel nieuwe controle-/voorbereidingsmethode vereist een engine-update.
-
-## Engine-updates
-
-De module-installer ondersteunt **module-updates**, geen willekeurige code-/engine-updates. Engine-updates moeten apart worden uitgebracht als gecontroleerde migraties die de runtime-data intact laten; dat mechanisme is nog niet geïmplementeerd. Python 3 en voor TLS OpenSSL zijn vereist.
+Gym discovers the interface and disk automatically. Attach an extra virtual disk if you want partitioning and LVM tasks; no arguments are required. Reset does not undo native system changes. Use snapshots to restore the machine; optionally preserve progress outside the snapshot. No automatic system rollback is implemented.

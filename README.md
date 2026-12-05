@@ -1,56 +1,29 @@
-# Linux Gym v3 — English edition
+# Sysadmin Gym v5.0.1 — Native RHEL
 
-Independent, outcome-oriented RHCSA-style command-line practice for a personal RHEL 10 virtual machine. Task scenarios are original and organized around RH124/RH134 subject areas; they are **not** copied Red Hat exam exercises.
+Practice actual RHCSA-style administration on a disposable RHEL 10 VM. Gym prepares the real system, presents English outcome-based exercises, checks the system state and records progress. The VM is the lab. There are no alternate account databases, offline configuration exercises or private namespace tasks in the active catalog.
 
-## Requirements
+## Setup
 
-- RHEL 10 VM with Python 3, Bash and standard system utilities.
-- Optional `curl` for HTTP tasks and `semanage` (`policycoreutils-python-utils`) for SELinux labs.
-- No registration, cloud account, AI service, or network API is required to run the application itself.
-- An existing VM snapshot is strongly recommended before privileged system labs.
+Use a dedicated VM and take a hypervisor snapshot. Install Python 3, sudo and the RHEL packages relevant to your exercises (NetworkManager, firewalld, policycoreutils-python-utils, httpd, lvm2, xfsprogs, e2fsprogs, parted, nfs-utils, autofs, rsyslog, chrony, tuned, cronie, openssh-server, curl, flatpak). Tasks whose required tools are missing are skipped. Internet access is needed for the Flatpak task and external time synchronization.
 
-## Install
+Attach a virtual network adapter and an additional virtual disk for networking and partitioning exercises. Gym automatically selects a physical VM interface (preferring a secondary one) and an unmounted disk. It does not prevent destructive operations by the trainee.
 
-Transfer the zip to your VM and run:
+Run Gym as your regular user with sudo privileges:
 
 ```bash
-unzip linux-gym-v3-en.zip
-cd linux-gym-v3
-./gym.sh list
 ./gym.sh start
+./gym.sh hint 1
+./gym.sh check
+./gym.sh stats
+./gym.sh reset
 ```
 
-If the VM does not have `unzip`, extract on the openSUSE host and transfer the entire directory with `scp -r` instead.
+No device arguments are needed. If no suitable extra disk exists, Gym selects swap or tmpfs tasks instead. With only one physical NIC, networking tasks may change the primary connection; use the VM console. Seven tasks are selected by default using the existing adaptive history. Network rounds include address analysis (IPv4 or IPv6) alongside real interface exercises when available. More complex exercises may require more than 30 minutes or a reboot.
 
-## Daily session (approximately 30 minutes)
+## Recovery
 
-```bash
-./gym.sh start                # 7 tasks from several domains
-./gym.sh hint 3               # one hint for task 3
-./gym.sh check                # check the actual results
-./gym.sh stats                # historical results
-./gym.sh reset                # clean the practice workspace
-```
+Preparation and your work modify the actual VM. Reset removes the workspace and records the round, but does not restore system configuration. History is optional and disposable: copy progress/ outside the snapshot only if you want to retain it. Restore the VM snapshot when desired. After reboot, use check on the existing session. Use the VM console if network or SSH access is broken.
 
-Prompts describe desired outcomes rather than giving you the commands. Pass/fail reflects the result for each task. Some observational exercises use approximate checks; they are practice, not an official RHCSA grading system. Repeated failures increase a task's probability of being selected again.
+## Distribution
 
-## Optional system tasks
-
-The VM has a management interface (`enp1s0`) and a secondary practice interface (`enp7s0`). You can practice on the latter, but both currently share a NAT network, so caution is still appropriate.
-
-```bash
-./gym.sh start --system --interface enp7s0
-./gym.sh start --system --lab --interface enp7s0
-```
-
-System tasks include NetworkManager and firewalld. The extended lab adds persistent SELinux labeling and a tmpfs entry in `/etc/fstab`. These tasks change the actual VM configuration. **`./gym.sh reset` deliberately refuses to undo a system lab.** Restore the VM snapshot using virt-manager instead. Preserve `progress.json` outside the VM if you want to retain progress across snapshot reverts.
-
-Run Gym as a regular user, not with `sudo`. Use `sudo` only where the task calls for administrative operations. Basic daily tasks write inside `workspace/`.
-
-## Test
-
-```bash
-python3 tests/smoke.py
-```
-
-The smoke test checks the basic CLI workflow on the machine running it. It does not test privileged modifications to your RHEL VM.
+Run scripts/package.sh in a checkout of this branch to build dist/sysadmin-gym-v5-0-1.tar.gz. See README-INSTALL.md. Existing module layout and exercise history are retained; old simulation-only task definitions are removed from the active catalog. This release requires native VM testing.
