@@ -80,5 +80,40 @@
     "requires": [
       "grubby"
     ]
+  },
+  {
+    "id": "native-flatpak-auth-config",
+    "group": "system",
+    "kind": "native",
+    "description": "The lab OCI registry gym-registry.invalid requires authentication. A training-only containers authentication file is available at /opt/gym-flatpak/auth.json. Configure persistent OCI authentication for the user who launched the gym, without exposing credentials to other users. Preserve the registry entry. No registry connection is required.",
+    "hint": "Inspect the Flatpak OCI authentication file locations and the containers authentication format. Review file ownership and permissions.",
+    "setup": "u=\"${SUDO_USER:-$(logname)}\"; h=\"$(getent passwd \"$u\" | cut -d: -f6)\"; test -n \"$h\"; install -d -m 0755 /opt/gym-flatpak; printf '%s\\n' '{\"auths\":{\"gym-registry.invalid\":{\"auth\":\"Z3ltOnRyYWluaW5nLW9ubHk=\"}}}' > /opt/gym-flatpak/auth.json; chmod 0644 /opt/gym-flatpak/auth.json",
+    "checks": [
+      "u=\"${SUDO_USER:-$(logname)}\"; h=\"$(getent passwd \"$u\" | cut -d: -f6)\"; test -n \"$h\"; test -f \"$h/.config/flatpak/oci-auth.json\"; test \"$(stat -c %U \"$h/.config/flatpak/oci-auth.json\")\" = \"$u\"; test \"$(stat -c %a \"$h/.config/flatpak/oci-auth.json\")\" = 600",
+      "u=\"${SUDO_USER:-$(logname)}\"; h=\"$(getent passwd \"$u\" | cut -d: -f6)\"; test -n \"$h\"; python3 -c 'import json,sys; a=json.load(open(sys.argv[1])); b=json.load(open(sys.argv[2])); assert a[\"auths\"][\"gym-registry.invalid\"] == b[\"auths\"][\"gym-registry.invalid\"]' \"$h/.config/flatpak/oci-auth.json\" /opt/gym-flatpak/auth.json"
+    ],
+    "requires": [
+      "flatpak",
+      "podman"
+    ],
+    "conflict": "flatpak"
+  },
+  {
+    "id": "native-flatpak-remote-repair",
+    "group": "system",
+    "kind": "native",
+    "description": "Repair the system-wide Flatpak remote gym-flatpak. It must be enabled and point to file:///opt/gym-flatpak/repo. This local training repository is unsigned; configure it accordingly. Verify that its catalog can be queried.",
+    "hint": "Inspect flatpak remotes, remote-modify and the persistent OSTree configuration.",
+    "setup": "install -d /opt/gym-flatpak/repo; ostree --repo=/opt/gym-flatpak/repo init --mode=archive; flatpak build-update-repo /opt/gym-flatpak/repo; flatpak remote-add --system --if-not-exists --no-gpg-verify gym-flatpak file:///opt/gym-flatpak/repo; flatpak remote-modify --system --disable --url=file:///opt/gym-flatpak/missing gym-flatpak",
+    "checks": [
+      "flatpak remotes --system --columns=name | grep -qx gym-flatpak",
+      "python3 -c 'import configparser; c=configparser.ConfigParser(); c.read(\"/var/lib/flatpak/repo/config\"); s=c[\"remote \\\"gym-flatpak\\\"\"]; assert s[\"url\"]==\"file:///opt/gym-flatpak/repo\" and not s.getboolean(\"xa.disable\",fallback=False) and not s.getboolean(\"gpg-verify\")'",
+      "flatpak remote-ls --system gym-flatpak >/dev/null"
+    ],
+    "requires": [
+      "flatpak",
+      "ostree"
+    ],
+    "conflict": "flatpak"
   }
 ]
