@@ -164,12 +164,12 @@ class PracticalExercises(ExerciseCase):
         self.assertTrue(self.grade(task))
 
     def test_default_round_prioritizes_networking(self):
-        for _ in range(5):
-            tasks = cli.choose_tasks(7, False)
-            self.assertEqual(len({task['id'] for task in tasks}), 7)
-            groups = [task['group'] for task in tasks]
-            self.assertEqual(groups.count('network'), 2)
-            self.assertTrue({'practical', 'recovery', 'workbench'} <= set(groups))
+        from unittest.mock import patch
+        with patch.object(cli, 'tools_available', return_value=True):
+            for _ in range(5):
+                tasks = cli.choose_tasks(7, False)
+                self.assertEqual(len({task['id'] for task in tasks}), 7)
+                self.assertEqual([cli.training_category(t) for t in tasks], list(cli.TRAINING_CATEGORIES))
 
 
 if __name__ == '__main__':
