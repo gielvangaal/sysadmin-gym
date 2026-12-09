@@ -133,10 +133,10 @@
     "kind": "native",
     "description": "Install org.gnome.Calculator from Flathub for your current regular user.",
     "hint": "Review flatpak remote-add and install --user.",
-    "setup": "runuser -u \"$SUDO_USER\" -- flatpak uninstall --user -y org.gnome.Calculator 2>/dev/null || true",
+    "setup": "runuser -u {user} -- flatpak uninstall --user -y org.gnome.Calculator 2>/dev/null || true",
     "checks": [
-      "runuser -u \"$SUDO_USER\" -- flatpak info --user org.gnome.Calculator >/dev/null",
-      "runuser -u \"$SUDO_USER\" -- flatpak remotes --user --columns=name | grep -qx flathub"
+      "runuser -u {user} -- flatpak info --user org.gnome.Calculator >/dev/null",
+      "runuser -u {user} -- flatpak remotes --user --columns=name | grep -qx flathub"
     ],
     "requires": [
       "flatpak",
@@ -166,11 +166,11 @@
     "kind": "native",
     "description": "Schedule a recurring job as your regular user that writes the date to /tmp/gym-user-cron.log every minute. Keep existing cron entries.",
     "hint": "Review crontab -e.",
-    "setup": "rm -f /tmp/gym-user-cron.log; systemctl enable --now crond; (crontab -u \"$SUDO_USER\" -l 2>/dev/null || true) | sed '/gym-user-cron\\.log/d' | crontab -u \"$SUDO_USER\" -",
+    "setup": "rm -f /tmp/gym-user-cron.log; systemctl enable --now crond; (crontab -u {user} -l 2>/dev/null || true) | sed '/gym-user-cron\\.log/d' | crontab -u {user} -",
     "checks": [
-      "crontab -u \"$SUDO_USER\" -l | grep -E '^\\* \\* \\* \\* \\* .*gym-user-cron\\.log'",
+      "crontab -u {user} -l | grep -E '^\\* \\* \\* \\* \\* .*gym-user-cron\\.log'",
       "test -s /tmp/gym-user-cron.log",
-      "test \"$(stat -c %U /tmp/gym-user-cron.log)\" = \"$SUDO_USER\""
+      "test \"$(stat -c %U /tmp/gym-user-cron.log)\" = {user}"
     ],
     "requires": [
       "crontab",
@@ -181,16 +181,132 @@
     "id": "native-at-job",
     "group": "system",
     "kind": "native",
-    "description": "Schedule a one-time job as your regular user, 15 minutes or more in the future, that writes a date to /tmp/gym-at.log.",
+    "description": "Schedule a one-time job as your regular user to write the date to /tmp/gym-at.log after approximately 20 minutes. Leave the job queued.",
     "hint": "Review at and atq.",
     "setup": "systemctl enable --now atd; rm -f /tmp/gym-at.log",
     "checks": [
-      "for job in $(atq | awk -v u=\"$SUDO_USER\" '$NF==u {print $1}'); do at -c \"$job\" | grep -E '^[^#]*date.*gym-at\\.log' && exit 0; done; exit 1"
+      "for job in $(atq | awk -v u={user} '$NF==u {print $1}'); do when=$(atq | awk -v j=\"$job\" '$1==j {print $2,$3,$4,$5,$6}'); epoch=$(date -d \"$when\" +%s) || continue; now=$(date +%s); if test \"$epoch\" -gt \"$((now+60))\" && test \"$epoch\" -lt \"$((now+1800))\" && at -c \"$job\" | grep -Eq '^[^#]*date.*gym-at\\.log'; then exit 0; fi; done; exit 1"
     ],
     "requires": [
       "at",
       "atq",
       "systemctl"
     ]
+  },
+  {
+    "id": "native-rpm-query",
+    "group": "system",
+    "kind": "native",
+    "description": "Inspect the signed gym-workload 1.0-1 RPM in /opt/gym-repo. Record its package name, version and release as name-version-release in {result}. Do not install it.",
+    "hint": "Review rpm query options for a package file.",
+    "setup": "mkdir -p /opt/gym-repo; cp -a {fixture}/. /opt/gym-repo/",
+    "checks": [
+      "test \"$(cat {result})\" = \"$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}' /opt/gym-repo/gym-workload-1.0-1.noarch.rpm)\""
+    ],
+    "requires": [
+      "rpm"
+    ],
+    "conflict": "rpm"
+  },
+  {
+    "id": "native-rpm-disable-repo",
+    "group": "system",
+    "kind": "native",
+    "description": "Disable the gym-local DNF repository without deleting its definition.",
+    "hint": "Review dnf config-manager and repository files.",
+    "setup": "mkdir -p /opt/gym-repo; cp -a {fixture}/. /opt/gym-repo/; printf '[gym-local]\\nname=Gym local\\nbaseurl=file:///opt/gym-repo\\nenabled=1\\ngpgcheck=1\\nrepo_gpgcheck=1\\ngpgkey=file:///opt/gym-repo/KEY.asc\\n' > /etc/yum.repos.d/gym-local.repo",
+    "checks": [
+      "python3 -c 'import configparser; c=configparser.ConfigParser(); c.read(\"/etc/yum.repos.d/gym-local.repo\"); s=c[\"gym-local\"]; assert not s.getboolean(\"enabled\") and s[\"baseurl\"]==\"file:///opt/gym-repo\"'",
+      "! dnf repolist --enabled | grep -w gym-local"
+    ],
+    "requires": [
+      "dnf"
+    ],
+    "conflict": "rpm"
+  },
+  {
+    "id": "native-rpm-repo-install",
+    "group": "system",
+    "kind": "native",
+    "description": "Install gym-workload version 2.0-1 from the enabled local gym-local DNF repository.",
+    "hint": "Review dnf repository selection and package installation.",
+    "setup": "mkdir -p /opt/gym-repo; cp -a {fixture}/. /opt/gym-repo/; rpm -e gym-workload 2>/dev/null || true; rpm --import /opt/gym-repo/KEY.asc; printf '[gym-local]\\nname=Gym local\\nbaseurl=file:///opt/gym-repo\\nenabled=1\\ngpgcheck=1\\nrepo_gpgcheck=1\\ngpgkey=file:///opt/gym-repo/KEY.asc\\n' > /etc/yum.repos.d/gym-local.repo",
+    "checks": [
+      "test \"$(rpm -q --qf '%{VERSION}-%{RELEASE}' gym-workload)\" = 2.0-1",
+      "dnf repolist --enabled | grep -w gym-local",
+      "rpm -V gym-workload"
+    ],
+    "requires": [
+      "rpm",
+      "dnf"
+    ],
+    "conflict": "rpm"
+  },
+  {
+    "id": "native-flatpak-user-remote",
+    "group": "system",
+    "kind": "native",
+    "description": "Add Flathub as a user-level remote named gym-user-flatpak. Do not configure this remote system-wide.",
+    "hint": "Review flatpak remote-add --user.",
+    "setup": "runuser -u {user} -- flatpak remote-delete --user --force gym-user-flatpak 2>/dev/null || true",
+    "checks": [
+      "runuser -u {user} -- flatpak remotes --user --columns=name | grep -Fx gym-user-flatpak",
+      "! flatpak remotes --system --columns=name | grep -Fx gym-user-flatpak",
+      "runuser -u {user} -- flatpak remotes --user --columns=name,url | grep -E '^gym-user-flatpak[[:space:]]+https://(dl\\.)?flathub\\.org/'"
+    ],
+    "requires": [
+      "flatpak",
+      "runuser"
+    ],
+    "conflict": "flatpak"
+  },
+  {
+    "id": "native-flatpak-user-remove",
+    "group": "system",
+    "kind": "native",
+    "description": "Remove the gym-user-flatpak remote from your user installation. Preserve other remotes.",
+    "hint": "Review flatpak remote-delete --user.",
+    "setup": "runuser -u {user} -- flatpak remote-add --user --if-not-exists gym-user-flatpak https://flathub.org/repo/flathub.flatpakrepo",
+    "checks": [
+      "! runuser -u {user} -- flatpak remotes --user --show-disabled --columns=name | grep -Fx gym-user-flatpak"
+    ],
+    "requires": [
+      "flatpak",
+      "runuser"
+    ],
+    "conflict": "flatpak"
+  },
+  {
+    "id": "native-cron-remove",
+    "group": "system",
+    "kind": "native",
+    "description": "Remove the dedicated root cron job in /etc/cron.d/gym-remove, leaving all other cron jobs unchanged.",
+    "hint": "Review cron configuration files.",
+    "setup": "printf '* * * * * root /usr/bin/true\\n' > /etc/cron.d/gym-remove; chmod 644 /etc/cron.d/gym-remove",
+    "checks": [
+      "test ! -e /etc/cron.d/gym-remove"
+    ],
+    "requires": [
+      "crontab"
+    ],
+    "conflict": "cron"
+  },
+  {
+    "id": "native-at-cancel",
+    "group": "system",
+    "kind": "native",
+    "description": "Cancel only the queued practice at job identified in {target}/job.txt.",
+    "hint": "Review atq and atrm.",
+    "setup": "install -d -o {user} {target}; systemctl enable --now atd; out=$(printf '/usr/bin/true\\n' | LC_ALL=C runuser -u {user} -- at now + 60 minutes 2>&1); job=$(printf '%s\\n' \"$out\" | awk '$1==\"job\" {print $2}'); test -n \"$job\"; printf '%s\\n' \"$job\" > {target}/job.txt; chmod 644 {target}/job.txt",
+    "checks": [
+      "job=$(cat {target}/job.txt); test -n \"$job\"; ! atq | awk '{print $1}' | grep -Fx \"$job\""
+    ],
+    "requires": [
+      "at",
+      "atq",
+      "atrm",
+      "runuser"
+    ],
+    "conflict": "at"
   }
 ]
