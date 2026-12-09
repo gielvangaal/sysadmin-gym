@@ -69,6 +69,8 @@ def tools_available(task):
 
 def training_category(t):
     group, kind, tid = t['group'], t['kind'], t['id']
+    if t.get('training_category'):
+        return t['training_category']
     if group == 'network':
         if kind == 'ipv6_reachability':
             return 'network-configuration'
@@ -93,6 +95,42 @@ TRAINING_CATEGORIES = ('network-analysis', 'network-configuration', 'storage',
                        'accounts-security', 'essential-tools')
 
 
+# Group genuinely related drills so duplicate templates do not crowd out other skills.
+ESSENTIAL_FAMILIES = {
+    'files-01': 'copy-move', 'files-02': 'copy-move',
+    'bonus-01': 'directories', 'bonus-04': 'directories',
+    'bonus-02': 'remove-files', 'bonus-03': 'text-output',
+    'shell-07': 'text-output', 'shell-08': 'text-output',
+    'files-03': 'links', 'files-04': 'links', 'practical-links': 'links',
+    'files-05': 'find-files', 'files-06': 'find-files', 'size': 'find-files',
+    'old_logs': 'file-retention', 'old_large': 'file-retention',
+    'cleanup': 'file-retention', 'practical-retention': 'file-retention',
+    'writable': 'find-permissions',
+    'top': 'disk-audit', 'directory_usage': 'disk-audit',
+    'shell-01': 'regex', 'shell-02': 'regex', 'bonus-06': 'regex',
+    'bonus-05': 'regex',
+    'shell-05': 'count', 'files-10': 'count', 'bonus-10': 'count',
+    'shell-06': 'text-excerpts', 'bonus-07': 'text-excerpts',
+    'shell-03': 'sorting', 'bonus-09': 'sorting',
+    'shell-04': 'aggregation', 'shell-09': 'aggregation',
+    'shell-10': 'columns', 'bonus-08': 'columns',
+    'practical-sed': 'text-editing',
+    'files-09': 'file-integrity', 'practical-checksum': 'file-integrity',
+    'files-07': 'archives', 'files-08': 'archives', 'practical-compress': 'archives',
+    'practical-fifo': 'special-files', 'practical-sparse': 'special-files',
+}
+
+
+def training_family(task):
+    tid = task['id']
+    family = (task['operation'] if task['kind'] == 'file_audit' else
+              task['kind'] if task['kind'] in ('mode', 'symbolic', 'umask') else
+              tid[:-2] if tid.endswith(('-A', '-B')) else tid)
+    if training_category(task) == 'essential-tools':
+        return ESSENTIAL_FAMILIES.get(family, family)
+    return family
+
+
 def choose_tasks(count, system, iface=None, disk=None):
     pool = [t for t in TASKS if tools_available(t)
             and t['kind'] not in ('cpu', 'journal', 'block')
@@ -108,14 +146,12 @@ def choose_tasks(count, system, iface=None, disk=None):
     def pick_family(options):
         families = {}
         for task in options:
-            tid = task['id']
-            family = (task['operation'] if task['kind'] == 'file_audit' else
-                      task['kind'] if task['kind'] in ('mode', 'symbolic', 'umask') else
-                      tid[:-2] if tid.endswith(('-A', '-B')) else tid)
-            families.setdefault(family, []).append(task)
+            families.setdefault(training_family(task), []).append(task)
         return random.choice(random.choice(list(families.values())))
 
     categories = list(TRAINING_CATEGORIES)
+    if count < len(categories):
+        random.shuffle(categories)
     while len(selected) < count:
         before = len(selected)
         for category in categories:
