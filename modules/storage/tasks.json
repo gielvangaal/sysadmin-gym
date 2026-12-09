@@ -144,5 +144,118 @@
       "swapon",
       "swapoff"
     ]
+  },
+  {
+    "id": "storage-native-gpt-list",
+    "group": "storage",
+    "kind": "native",
+    "description": "Identify the number of partitions on the prepared GPT disk image {target}/disk.img. Record only the number in {result}.",
+    "hint": "Review parted and fdisk.",
+    "setup": "install -d -o {user} {target}; truncate -s 256M {target}/disk.img; parted -s {target}/disk.img mklabel gpt mkpart primary 1MiB 65MiB mkpart primary 65MiB 129MiB; chmod 644 {target}/disk.img",
+    "checks": [
+      "test \"$(cat {result})\" = 2"
+    ],
+    "requires": [
+      "parted"
+    ]
+  },
+  {
+    "id": "storage-native-gpt-create",
+    "group": "storage",
+    "kind": "native",
+    "description": "Create a GPT partition table with two partitions, each 64 MiB (1–65 MiB and 65–129 MiB), in the supplied spare disk image {target}/disk.img.",
+    "hint": "Review parted or fdisk.",
+    "setup": "install -d -o {user} {target}; truncate -s 256M {target}/disk.img; chown {user} {target}/disk.img",
+    "checks": [
+      "sfdisk --json {target}/disk.img | python3 -c 'import json,sys; p=json.load(sys.stdin)[\"partitiontable\"]; assert p[\"label\"]==\"gpt\"; s=p.get(\"sectorsize\",512); assert [(x[\"start\"]*s,x[\"size\"]*s) for x in p[\"partitions\"]]==[(1048576,67108864),(68157440,67108864)]'"
+    ],
+    "requires": [
+      "parted",
+      "sfdisk"
+    ]
+  },
+  {
+    "id": "storage-native-gpt-delete",
+    "group": "storage",
+    "kind": "native",
+    "description": "Remove the second partition from the GPT disk image {target}/disk.img. Preserve the first partition and its boundaries.",
+    "hint": "Review parted or fdisk.",
+    "setup": "install -d -o {user} {target}; truncate -s 256M {target}/disk.img; parted -s {target}/disk.img mklabel gpt mkpart primary 1MiB 65MiB mkpart primary 65MiB 129MiB; chown {user} {target}/disk.img",
+    "checks": [
+      "sfdisk --json {target}/disk.img | python3 -c 'import json,sys; p=json.load(sys.stdin)[\"partitiontable\"]; s=p.get(\"sectorsize\",512); assert p[\"label\"]==\"gpt\" and [(x[\"start\"]*s,x[\"size\"]*s) for x in p[\"partitions\"]]==[(1048576,67108864)]'"
+    ],
+    "requires": [
+      "parted",
+      "sfdisk"
+    ]
+  },
+  {
+    "id": "storage-native-fs-label",
+    "group": "storage",
+    "kind": "native",
+    "description": "Set the filesystem label of the existing ext4 filesystem in {target}/data.img to GYM-DATA without destroying its contents.",
+    "hint": "Review e2label and tune2fs.",
+    "setup": "install -d -o {user} {target}; truncate -s 64M {target}/data.img; mkfs.ext4 -q -F -L GYM-OLD {target}/data.img; printf 'preserve me\\n' > {target}/marker; debugfs -w -R \"write {target}/marker /marker\" {target}/data.img >/dev/null 2>&1; rm {target}/marker; chown {user} {target}/data.img",
+    "checks": [
+      "test \"$(blkid -p -s LABEL -o value {target}/data.img)\" = GYM-DATA",
+      "debugfs -R 'cat /marker' {target}/data.img 2>/dev/null | grep -Fx 'preserve me'"
+    ],
+    "requires": [
+      "mkfs.ext4",
+      "debugfs",
+      "blkid"
+    ]
+  },
+  {
+    "id": "storage-native-fs-uuid",
+    "group": "storage",
+    "kind": "native",
+    "description": "Find the UUID of the ext4 filesystem in {target}/data.img. Record just that UUID in {result}.",
+    "hint": "Review blkid.",
+    "setup": "install -d -o {user} {target}; truncate -s 64M {target}/data.img; mkfs.ext4 -q -F {target}/data.img; chown {user} {target}/data.img",
+    "checks": [
+      "test \"$(cat {result})\" = \"$(blkid -p -s UUID -o value {target}/data.img)\""
+    ],
+    "requires": [
+      "mkfs.ext4",
+      "blkid"
+    ]
+  },
+  {
+    "id": "storage-native-fs-grow",
+    "group": "storage",
+    "kind": "native",
+    "description": "Grow the existing ext4 filesystem in {target}/data.img from 64 MiB to use the full 128 MiB image. Preserve the file /marker.",
+    "hint": "Review resize2fs.",
+    "setup": "install -d -o {user} {target}; truncate -s 64M {target}/data.img; mkfs.ext4 -q -F {target}/data.img; printf 'preserve me\\n' > {target}/marker; debugfs -w -R \"write {target}/marker /marker\" {target}/data.img >/dev/null 2>&1; rm {target}/marker; truncate -s 128M {target}/data.img; chown {user} {target}/data.img",
+    "checks": [
+      "dumpe2fs -h {target}/data.img 2>/dev/null | awk -F: '/^Block count:/ {n=$2} /^Block size:/ {s=$2} END {exit !(n*s==134217728)}'",
+      "debugfs -R 'cat /marker' {target}/data.img 2>/dev/null | grep -Fx 'preserve me'"
+    ],
+    "requires": [
+      "mkfs.ext4",
+      "debugfs",
+      "dumpe2fs",
+      "resize2fs"
+    ]
+  },
+  {
+    "id": "storage-native-mount-options",
+    "group": "storage",
+    "kind": "native",
+    "description": "Mount a 32 MiB tmpfs at /mnt/gym-options with nodev,nosuid,noexec both now and in fstab.",
+    "hint": "Review mount options and fstab.",
+    "setup": "mkdir -p /mnt/gym-options; if mountpoint -q /mnt/gym-options; then umount /mnt/gym-options; fi; sed -i '\\|[[:space:]]/mnt/gym-options[[:space:]]|d' /etc/fstab",
+    "checks": [
+      "findmnt -rn -M /mnt/gym-options -o FSTYPE | grep -qx tmpfs",
+      "test \"$(df -B1 --output=size /mnt/gym-options | tail -1 | tr -d ' ')\" = 33554432",
+      "for option in nodev nosuid noexec; do findmnt -rn -M /mnt/gym-options -o OPTIONS | tr , '\\n' | grep -Fx \"$option\" || exit 1; findmnt --fstab -rn -M /mnt/gym-options -o OPTIONS | tr , '\\n' | grep -Fx \"$option\" || exit 1; done",
+      "findmnt --fstab -rn -M /mnt/gym-options -o FSTYPE | grep -qx tmpfs",
+      "findmnt --fstab -rn -M /mnt/gym-options -o OPTIONS | tr , '\\n' | grep -E '^(size=32[mM]|size=32768[kK]|size=33554432)$'"
+    ],
+    "requires": [
+      "findmnt",
+      "mountpoint"
+    ]
   }
 ]
