@@ -420,5 +420,89 @@
     ],
     "conflict": "ssh",
     "training_category": "essential-tools"
+  },
+  {
+    "id": "native-account-selinux-permissive",
+    "group": "practical",
+    "kind": "native",
+    "description": "Set SELinux to permissive mode for the running system only. Keep the persistent default enforcing.",
+    "hint": "Review setenforce and /etc/selinux/config.",
+    "setup": "setenforce 1; sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /etc/selinux/config",
+    "checks": [
+      "getenforce | grep -Fx Permissive",
+      "grep -Eq '^SELINUX=enforcing[[:space:]]*$' /etc/selinux/config"
+    ],
+    "requires": [
+      "getenforce",
+      "setenforce"
+    ],
+    "conflict": "selinux"
+  },
+  {
+    "id": "native-account-selinux-restore",
+    "group": "practical",
+    "kind": "native",
+    "description": "Restore the default SELinux context on /var/tmp/gym-context-marker, without changing the persistent policy or disabling SELinux.",
+    "hint": "Review matchpathcon, chcon and restorecon.",
+    "setup": "touch /var/tmp/gym-context-marker; restorecon -F /var/tmp/gym-context-marker; chcon -t httpd_sys_content_t /var/tmp/gym-context-marker",
+    "checks": [
+      "matchpathcon -V /var/tmp/gym-context-marker",
+      "test \"$(getenforce)\" != Disabled"
+    ],
+    "requires": [
+      "restorecon",
+      "chcon",
+      "matchpathcon",
+      "getenforce"
+    ],
+    "conflict": "selinux"
+  },
+  {
+    "id": "native-account-selinux-inspect",
+    "group": "practical",
+    "kind": "native",
+    "description": "Inspect the SELinux context of PID 1 and the file /etc/passwd. Record their type fields in {result}, process type first and file type second, one per line.",
+    "hint": "Review ps -Z, ls -Z and stat.",
+    "setup": "true",
+    "checks": [
+      "test \"$(cat {result})\" = \"$(cut -d: -f3 /proc/1/attr/current | tr -d '\\000' ; stat -c '%C' /etc/passwd | cut -d: -f3)\""
+    ],
+    "requires": [
+      "getenforce"
+    ],
+    "conflict": "selinux"
+  },
+  {
+    "id": "native-doc-manual",
+    "group": "practical",
+    "kind": "native",
+    "description": "Using the installed manual for the cp command, identify the long option that preserves hard links and symbolic links as part of preserving all supported attributes. Record only the option in {result}.",
+    "hint": "Review man cp and --help.",
+    "setup": "true",
+    "checks": [
+      "test \"$(cat {result})\" = --archive"
+    ],
+    "requires": [
+      "man",
+      "cp"
+    ]
+  },
+  {
+    "id": "native-archive-bzip2",
+    "group": "practical",
+    "kind": "native",
+    "description": "Create a bzip2-compressed tar archive {target}/backup.tar.bz2 containing the entire supplied data directory, with relative paths. Preserve the source data.",
+    "hint": "Review tar compression options.",
+    "setup": "install -d -o {user} {target}/data; printf 'archive-{number}\\n' > {target}/data/report; printf 'hidden-{number}\\n' > {target}/data/.hidden; chown -R {user} {target}/data",
+    "checks": [
+      "bzip2 -t {target}/backup.tar.bz2",
+      "test \"$(tar -xOjf {target}/backup.tar.bz2 data/report)\" = 'archive-{number}'",
+      "test \"$(tar -xOjf {target}/backup.tar.bz2 data/.hidden)\" = 'hidden-{number}'",
+      "test \"$(cat {target}/data/report)\" = 'archive-{number}'"
+    ],
+    "requires": [
+      "tar",
+      "bzip2"
+    ]
   }
 ]
