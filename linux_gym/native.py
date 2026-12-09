@@ -25,6 +25,7 @@ def prepare(task, iface, disk):
             'expiry_days':(today-datetime.date(1970,1,1)).days,
             'password':'Gym-'+secrets.token_hex(5)+'Aa9',
             'fixture':str(Path(__file__).resolve().parents[1]/'fixtures'/'rpm'),
+            'flatpak_fixture':str(Path(__file__).resolve().parents[1]/'fixtures'/'flatpak'/'build.sh'),
             'iface':iface or '', 'disk':disk or '',
             'user':pwd.getpwuid(os.getuid()).pw_name,
             'target':t.get('target',''), 'result':t.get('result','')}
