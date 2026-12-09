@@ -298,5 +298,74 @@
     "hint": "Review ps and top thread display.",
     "tier": "daily",
     "difficulty": "basic"
+  },
+  {
+    "id": "workbench-process-start",
+    "group": "workbench",
+    "kind": "workbench",
+    "operation": "process_start",
+    "description": "Start a real executable in the background.",
+    "hint": "Review chmod, jobs and &.",
+    "tier": "daily",
+    "difficulty": "basic"
+  },
+  {
+    "id": "workbench-process-start-nice",
+    "group": "workbench",
+    "kind": "workbench",
+    "operation": "process_start_nice",
+    "description": "Start a process with a lower scheduling priority.",
+    "hint": "Review nice and jobs.",
+    "tier": "daily",
+    "difficulty": "basic"
+  },
+  {
+    "id": "workbench-process-cpu",
+    "group": "workbench",
+    "kind": "workbench",
+    "operation": "process_cpu",
+    "description": "Identify the CPU-intensive practice process.",
+    "hint": "Review top and ps.",
+    "tier": "daily",
+    "difficulty": "basic"
+  },
+  {
+    "id": "workbench-process-memory",
+    "group": "workbench",
+    "kind": "workbench",
+    "operation": "process_memory",
+    "description": "Identify the memory-intensive practice process.",
+    "hint": "Review top and ps RSS.",
+    "tier": "daily",
+    "difficulty": "basic"
+  },
+  {
+    "id": "workbench-cpu-count",
+    "group": "workbench",
+    "kind": "native",
+    "description": "Record the total number of logical CPUs in {result}.",
+    "hint": "Review nproc and lscpu.",
+    "setup": "true",
+    "checks": [
+      "test \"$(cat {result})\" = \"$(nproc --all)\""
+    ],
+    "requires": [
+      "nproc"
+    ]
+  },
+  {
+    "id": "workbench-journal-filter",
+    "group": "workbench",
+    "kind": "native",
+    "description": "Locate the journal entry for identifier gym-exercise-{number}. Write its message only to {result}.",
+    "hint": "Review journalctl filters and output formats.",
+    "setup": "logger -t gym-exercise-{number} 'exercise-{password}'; journalctl --sync",
+    "checks": [
+      "test \"$(cat {result})\" = 'exercise-{password}'"
+    ],
+    "requires": [
+      "journalctl",
+      "logger"
+    ]
   }
 ]
