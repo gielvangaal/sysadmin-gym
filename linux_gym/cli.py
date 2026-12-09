@@ -4,7 +4,7 @@ import argparse, json, os, random, shutil, socket, subprocess, sys, tarfile, tem
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from .catalog import TASKS
-from .adaptive import config, read_history, record, weight_for, summary
+from .adaptive import config, record, summary
 from .english import prompt_for, hint_for
 from . import workbench, native
 ROOT=Path(__file__).resolve().parent.parent
@@ -70,6 +70,8 @@ def tools_available(task):
 def training_category(t):
     group, kind, tid = t['group'], t['kind'], t['id']
     if group == 'network':
+        if kind == 'ipv6_reachability':
+            return 'network-configuration'
         if kind.startswith(('ipv6_', 'cidr_')) or kind in ('same_subnet', 'gateway_subnet'):
             return 'network-analysis'
         return 'network-configuration'
@@ -107,7 +109,9 @@ def choose_tasks(count, system, iface=None, disk=None):
         families = {}
         for task in options:
             tid = task['id']
-            family = tid[:-2] if tid.endswith(('-A', '-B')) else tid
+            family = (task['operation'] if task['kind'] == 'file_audit' else
+                      task['kind'] if task['kind'] in ('mode', 'symbolic', 'umask') else
+                      tid[:-2] if tid.endswith(('-A', '-B')) else tid)
             families.setdefault(family, []).append(task)
         return random.choice(random.choice(list(families.values())))
 
@@ -332,8 +336,8 @@ def start(args):
         workbench.stop_workers(WORK)
         workbench.user_services.cleanup(WORK)
         raise
-    print(f'SYSADMIN GYM v5.0.1 — {len(tasks)} tasks | configuration inventory: {backup.name}\n')
-    for i,t in enumerate(tasks,1):print(f'{i}. [{t["group"]}] {t["description"]}\n')
+    print(f'SYSADMIN GYM v5.0.3 — {len(tasks)} tasks | configuration inventory: {backup.name}\n')
+    for i,t in enumerate(tasks,1):print(f'{i}. [{training_category(t)}] {t["description"]}\n')
     print('Commands: ./gym.sh check | ./gym.sh hint NUMBER | ./gym.sh reset')
     print('Native RHEL session: reset does not revert system changes. Restore your VM snapshot when needed.')
 
