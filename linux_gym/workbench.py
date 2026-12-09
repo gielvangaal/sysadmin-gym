@@ -33,6 +33,8 @@ if profile == 'manual':
     started = Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[19]
     Path(sys.argv[1], '.worker.json').write_text(json.dumps({'pid': pid, 'started': started}))
 memory = bytearray(48 * 1024 * 1024) if profile == 'highmem' else bytearray(1024)
+for offset in range(0, len(memory), 4096):
+    memory[offset] = 1
 deadline = time.monotonic() + 1800
 while time.monotonic() < deadline:
     busy_time = 0.16 if profile == 'highcpu' else 0.01
