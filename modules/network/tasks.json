@@ -350,5 +350,212 @@
     ],
     "interface": true,
     "conflict": "nic"
+  },
+  {
+    "id": "analysis-ipv4-prefix",
+    "group": "network",
+    "kind": "native",
+    "description": "Convert the IPv4 netmask 255.255.255.224 into a prefix length. Record only the integer (without slash) in {result}.",
+    "hint": "Count consecutive network bits.",
+    "setup": "true",
+    "checks": [
+      "test \"$(cat {result})\" = 27"
+    ],
+    "requires": [],
+    "training_category": "network-analysis"
+  },
+  {
+    "id": "analysis-ipv4-first-host",
+    "group": "network",
+    "kind": "native",
+    "description": "Find the first usable address of the conventional subnet containing 192.0.2.{number}/27. Write only the address to {result}.",
+    "hint": "Review the network address and usable range.",
+    "setup": "true",
+    "checks": [
+      "test \"$(cat {result})\" = \"$(python3 -c 'import ipaddress; print(next(ipaddress.ip_network(\"192.0.2.{number}/27\",strict=False).hosts()))')\""
+    ],
+    "requires": [],
+    "training_category": "network-analysis"
+  },
+  {
+    "id": "analysis-ipv4-last-host",
+    "group": "network",
+    "kind": "native",
+    "description": "Find the last usable address of the conventional subnet containing 198.51.100.{number}/28. Write only the address to {result}.",
+    "hint": "Review the broadcast address and usable range.",
+    "setup": "true",
+    "checks": [
+      "test \"$(cat {result})\" = \"$(python3 -c 'import ipaddress; print(ipaddress.ip_network(\"198.51.100.{number}/28\",strict=False).broadcast_address-1)')\""
+    ],
+    "requires": [],
+    "training_category": "network-analysis"
+  },
+  {
+    "id": "analysis-ipv4-private",
+    "group": "network",
+    "kind": "native",
+    "description": "Classify 172.20.{number}.10 as private, loopback, link-local, multicast or public. Record only the classification in {result}.",
+    "hint": "Review RFC1918 ranges.",
+    "setup": "true",
+    "checks": [
+      "test \"$(cat {result})\" = private"
+    ],
+    "requires": [],
+    "training_category": "network-analysis"
+  },
+  {
+    "id": "analysis-ipv4-route-choice",
+    "group": "network",
+    "kind": "native",
+    "description": "Routes exist for 192.0.0.0/16, 192.0.2.0/24 and 0.0.0.0/0. Which destination prefix is selected for 192.0.2.{number}? Record the prefix only in {result}.",
+    "hint": "Review longest-prefix matching.",
+    "setup": "true",
+    "checks": [
+      "test \"$(cat {result})\" = 192.0.2.0/24"
+    ],
+    "requires": [],
+    "training_category": "network-analysis"
+  },
+  {
+    "id": "analysis-ipv6-subnet-count",
+    "group": "network",
+    "kind": "native",
+    "description": "How many /64 subnets fit in one /56 IPv6 network? Record only the decimal number in {result}.",
+    "hint": "Calculate the difference in prefix bits.",
+    "setup": "true",
+    "checks": [
+      "test \"$(cat {result})\" = 256"
+    ],
+    "requires": [],
+    "training_category": "network-analysis"
+  },
+  {
+    "id": "analysis-ipv6-unspecified",
+    "group": "network",
+    "kind": "native",
+    "description": "What is the canonical IPv6 unspecified address? Record only the address in {result}.",
+    "hint": "Review the special IPv6 addresses.",
+    "setup": "true",
+    "checks": [
+      "test \"$(cat {result})\" = '::'"
+    ],
+    "requires": [],
+    "training_category": "network-analysis"
+  },
+  {
+    "id": "analysis-ipv6-linklocal-prefix",
+    "group": "network",
+    "kind": "native",
+    "description": "Record the standard IPv6 link-local network prefix, including its length, in {result}.",
+    "hint": "Review IPv6 address scope.",
+    "setup": "true",
+    "checks": [
+      "test \"$(cat {result})\" = 'fe80::/10'"
+    ],
+    "requires": [],
+    "training_category": "network-analysis"
+  },
+  {
+    "id": "native-ipv4-gateway",
+    "group": "network",
+    "kind": "native",
+    "description": "Configure the exercise interface {iface} with 192.0.2.40/24 and IPv4 default gateway 192.0.2.1 using route metric 9000. Activate it and make the setting persistent.",
+    "hint": "Review ipv4.gateway, never-default and route-metric.",
+    "setup": "{network_prepare}",
+    "checks": [
+      "p=$(nmcli -g GENERAL.CONNECTION device show {iface}); test \"$p\" != '--'; test \"$(nmcli -g ipv4.gateway con show \"$p\")\" = 192.0.2.1; test \"$(nmcli -g ipv4.route-metric con show \"$p\")\" = 9000; test \"$(nmcli -g connection.autoconnect con show \"$p\")\" = yes; test \"$(nmcli -g ipv4.never-default con show \"$p\")\" = no",
+      "ip -4 route show default dev {iface} | grep -E '^default via 192\\.0\\.2\\.1 .*metric 9000( |$)'",
+      "ip -4 -o addr show dev {iface} | grep -w 192.0.2.40/24"
+    ],
+    "requires": [
+      "nmcli",
+      "ip"
+    ],
+    "interface": true,
+    "conflict": "nic"
+  },
+  {
+    "id": "native-dns-repair",
+    "group": "network",
+    "kind": "native",
+    "description": "Repair the DNS configuration on {iface}. The only configured IPv4 DNS server must be 192.0.2.53 and the search domain gym.test. Activate the corrected profile.",
+    "hint": "Review nmcli DNS properties.",
+    "setup": "{network_prepare}; nmcli con mod gym-lab ipv4.dns 198.51.100.99 ipv4.dns-search wrong.test; nmcli con up gym-lab",
+    "checks": [
+      "p=$(nmcli -g GENERAL.CONNECTION device show {iface}); test \"$p\" != '--'; test \"$(nmcli -g ipv4.dns con show \"$p\")\" = 192.0.2.53; test \"$(nmcli -g ipv4.dns-search con show \"$p\")\" = gym.test",
+      "nmcli -g IP4.DNS device show {iface} | grep -Fx 192.0.2.53"
+    ],
+    "requires": [
+      "nmcli"
+    ],
+    "interface": true,
+    "conflict": "nic"
+  },
+  {
+    "id": "native-network-autoconnect",
+    "group": "network",
+    "kind": "native",
+    "description": "Ensure the existing connection on {iface} activates automatically at boot. Keep its assigned IPv4 address.",
+    "hint": "Review connection.autoconnect.",
+    "setup": "{network_prepare}; nmcli con mod gym-lab connection.autoconnect no",
+    "checks": [
+      "p=$(nmcli -g GENERAL.CONNECTION device show {iface}); test \"$p\" != '--'; test \"$(nmcli -g connection.autoconnect con show \"$p\")\" = yes",
+      "ip -4 -o addr show dev {iface} | grep -w 192.0.2.99/24"
+    ],
+    "requires": [
+      "nmcli",
+      "ip"
+    ],
+    "interface": true,
+    "conflict": "nic"
+  },
+  {
+    "id": "native-firewall-service",
+    "group": "network",
+    "kind": "native",
+    "description": "Permit the HTTPS service in the default firewalld zone both now and permanently. Keep existing SSH access.",
+    "hint": "Review firewalld service exceptions.",
+    "setup": "systemctl enable --now firewalld; firewall-cmd --permanent --remove-service=https 2>/dev/null || true; firewall-cmd --reload",
+    "checks": [
+      "firewall-cmd --query-service=https",
+      "firewall-cmd --permanent --query-service=https",
+      "systemctl is-active --quiet firewalld"
+    ],
+    "requires": [
+      "firewall-cmd"
+    ],
+    "conflict": "firewall"
+  },
+  {
+    "id": "native-firewall-remove",
+    "group": "network",
+    "kind": "native",
+    "description": "Remove the dedicated TCP port 18422 from the default firewalld zone, both now and permanently. Keep firewalld running.",
+    "hint": "Review removal of runtime and permanent rules.",
+    "setup": "systemctl enable --now firewalld; firewall-cmd --permanent --add-port=18422/tcp; firewall-cmd --reload",
+    "checks": [
+      "! firewall-cmd --query-port=18422/tcp",
+      "! firewall-cmd --permanent --query-port=18422/tcp",
+      "systemctl is-active --quiet firewalld"
+    ],
+    "requires": [
+      "firewall-cmd"
+    ],
+    "conflict": "firewall"
+  },
+  {
+    "id": "native-host-resolution",
+    "group": "network",
+    "kind": "native",
+    "description": "Correct the local host mapping for gym-resolution.test so it resolves to 192.0.2.{number}. Preserve other host mappings.",
+    "hint": "Review /etc/hosts and getent.",
+    "setup": "sed -i '/[[:space:]]gym-resolution\\.test\\([[:space:]]\\|$\\)/d' /etc/hosts; printf '192.0.2.250 gym-resolution.test\\n' >> /etc/hosts",
+    "checks": [
+      "getent ahostsv4 gym-resolution.test | awk '{print $1}' | sort -u | grep -Fx 192.0.2.{number}",
+      "test \"$(getent ahostsv4 gym-resolution.test | awk '{print $1}' | sort -u | wc -l)\" = 1"
+    ],
+    "requires": [
+      "getent"
+    ]
   }
 ]
