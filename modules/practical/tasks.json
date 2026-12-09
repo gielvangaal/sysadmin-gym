@@ -192,5 +192,144 @@
     "requires": [
       "crontab"
     ]
+  },
+  {
+    "id": "native-account-delete",
+    "group": "practical",
+    "kind": "native",
+    "description": "Delete the local practice user gymremove including its home directory. Keep group gymretain.",
+    "hint": "Review userdel and getent.",
+    "setup": "getent group gymretain >/dev/null || groupadd gymretain; id gymremove >/dev/null 2>&1 || useradd -m -g gymretain gymremove",
+    "checks": [
+      "! getent passwd gymremove",
+      "test ! -e /home/gymremove",
+      "getent group gymretain"
+    ],
+    "requires": [
+      "useradd",
+      "userdel",
+      "groupadd"
+    ]
+  },
+  {
+    "id": "native-account-group-delete",
+    "group": "practical",
+    "kind": "native",
+    "description": "Remove the unused local practice group gymobsolete without removing gymretain.",
+    "hint": "Review groupdel.",
+    "setup": "getent group gymretain >/dev/null || groupadd gymretain; getent group gymobsolete >/dev/null || groupadd gymobsolete",
+    "checks": [
+      "! getent group gymobsolete",
+      "getent group gymretain"
+    ],
+    "requires": [
+      "groupadd",
+      "groupdel"
+    ]
+  },
+  {
+    "id": "native-account-modify",
+    "group": "practical",
+    "kind": "native",
+    "description": "Set local user gymprofile's login shell to /sbin/nologin and comment to Gym service account. Preserve the account.",
+    "hint": "Review usermod and getent.",
+    "setup": "id gymprofile >/dev/null 2>&1 || useradd -M gymprofile; usermod -s /bin/bash -c initial gymprofile",
+    "checks": [
+      "getent passwd gymprofile | awk -F: '$5==\"Gym service account\" && $7==\"/sbin/nologin\" {ok=1} END {exit !ok}'"
+    ],
+    "requires": [
+      "usermod",
+      "useradd"
+    ]
+  },
+  {
+    "id": "native-account-group-rename",
+    "group": "practical",
+    "kind": "native",
+    "description": "Rename group gymoldteam to gymnewteam while preserving its numeric GID 23981.",
+    "hint": "Review groupmod.",
+    "setup": "if getent group gymnewteam >/dev/null; then groupmod -n gymoldteam gymnewteam; fi; getent group gymoldteam >/dev/null || groupadd -g 23981 gymoldteam",
+    "checks": [
+      "! getent group gymoldteam",
+      "test \"$(getent group gymnewteam | cut -d: -f3)\" = 23981"
+    ],
+    "requires": [
+      "groupadd",
+      "groupmod"
+    ]
+  },
+  {
+    "id": "native-script-condition",
+    "group": "practical",
+    "kind": "native",
+    "description": "Create executable script {target}/check.sh that accepts one path argument. Print exactly FILE for a regular file, DIRECTORY for a directory, and MISSING otherwise.",
+    "hint": "Review test, if, elif and positional parameters.",
+    "setup": "install -d -m 755 -o {user} {target}",
+    "checks": [
+      "test -x {target}/check.sh",
+      "test \"$(runuser -u {user} -- timeout 5 {target}/check.sh /etc/passwd)\" = FILE",
+      "test \"$(runuser -u {user} -- timeout 5 {target}/check.sh {target})\" = DIRECTORY",
+      "test \"$(runuser -u {user} -- timeout 5 {target}/check.sh {target}/missing)\" = MISSING"
+    ],
+    "requires": [
+      "bash",
+      "runuser",
+      "timeout"
+    ]
+  },
+  {
+    "id": "native-script-arguments",
+    "group": "practical",
+    "kind": "native",
+    "description": "Create executable script {target}/sum.sh accepting any number of integer arguments and printing their sum, with 0 for no arguments.",
+    "hint": "Review for, shift, $@ and arithmetic expansion.",
+    "setup": "install -d -m 755 -o {user} {target}",
+    "checks": [
+      "test -x {target}/sum.sh",
+      "test \"$(runuser -u {user} -- timeout 5 {target}/sum.sh 3 8 -2)\" = 9",
+      "test \"$(runuser -u {user} -- timeout 5 {target}/sum.sh 17 2 4 9)\" = 32",
+      "test \"$(runuser -u {user} -- timeout 5 {target}/sum.sh)\" = 0"
+    ],
+    "requires": [
+      "bash",
+      "runuser",
+      "timeout"
+    ]
+  },
+  {
+    "id": "native-script-command-output",
+    "group": "practical",
+    "kind": "native",
+    "description": "Create executable script {target}/count.sh accepting a directory as its first argument. Print exactly the number of regular files directly in that directory (including hidden files).",
+    "hint": "Review command substitution, pipelines and positional parameters.",
+    "setup": "install -d -m 755 -o {user} {target}; install -d -o {user} {target}/sample {target}/empty {target}/sample/sub; touch {target}/sample/a {target}/sample/.hidden {target}/sample/sub/ignored",
+    "checks": [
+      "test -x {target}/count.sh",
+      "test \"$(runuser -u {user} -- timeout 5 {target}/count.sh {target}/sample)\" = 2",
+      "test \"$(runuser -u {user} -- timeout 5 {target}/count.sh {target}/empty)\" = 0"
+    ],
+    "requires": [
+      "bash",
+      "runuser",
+      "timeout"
+    ]
+  },
+  {
+    "id": "native-script-while",
+    "group": "practical",
+    "kind": "native",
+    "description": "Create executable script {target}/countdown.sh accepting a positive integer argument. Print each integer from that number down to 1, one per line.",
+    "hint": "Review while and arithmetic.",
+    "setup": "install -d -m 755 -o {user} {target}",
+    "checks": [
+      "test -x {target}/countdown.sh",
+      "test \"$(runuser -u {user} -- timeout 5 {target}/countdown.sh 3)\" = \"$(printf '3\\n2\\n1')\"",
+      "test \"$(runuser -u {user} -- timeout 5 {target}/countdown.sh 1)\" = 1"
+    ],
+    "requires": [
+      "bash",
+      "runuser",
+      "timeout"
+    ]
   }
 ]
