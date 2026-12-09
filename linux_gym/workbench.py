@@ -13,7 +13,7 @@ import uuid
 from pathlib import Path
 from . import admin_files, namespace_labs, package_labs, storage_labs, transfer_labs, user_services
 
-PROCESS_OPERATIONS = {'process_pause', 'process_resume', 'process_nice'}
+PROCESS_OPERATIONS = {'process_pause', 'process_resume', 'process_nice', 'process_terminate', 'process_threads'}
 WORKER = """
 import os
 import time
@@ -110,6 +110,10 @@ def prepare(task):
             goal = f'Resume the stopped practice worker with PID {worker["pid"]}. Keep the original process running.'
         elif operation == 'process_pause':
             goal = f'Suspend the disposable worker with PID {worker["pid"]}. Keep the same process available for resuming.'
+        elif operation == 'process_terminate':
+            goal = f'Gracefully terminate the disposable worker with PID {worker["pid"]}.'
+        elif operation == 'process_threads':
+            goal = f'Inspect the thread count of worker PID {worker["pid"]}. Record only the number in {root / "threads.txt"}.'
         else:
             task['nice'] = min(19, nice + 5)
             goal = f'Change the nice value of practice worker {worker["pid"]} to {task["nice"]}, keeping it running.'
@@ -257,9 +261,19 @@ def check(task):
         return package_labs.check(task, root)
     if operation in PROCESS_OPERATIONS:
         worker = task['worker']
-        state, nice, started = process_status(worker['pid'])
+        try:
+            state, nice, started = process_status(worker['pid'])
+        except FileNotFoundError:
+            return operation == 'process_terminate'
+        if operation == 'process_terminate':
+            return started != worker['started'] or state == 'Z'
         if started != worker['started']:
             return False
+        if operation == 'process_threads':
+            answer = root / 'threads.txt'
+            status = Path(f'/proc/{worker["pid"]}/status').read_text()
+            threads = next(line.split()[1] for line in status.splitlines() if line.startswith('Threads:'))
+            return answer.is_file() and answer.read_text().strip() == threads
         if operation == 'process_pause':
             return state in ('T', 't')
         if operation == 'process_resume':
