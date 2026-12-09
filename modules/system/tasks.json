@@ -54,12 +54,12 @@
     "id": "native-flatpak",
     "group": "system",
     "kind": "native",
-    "description": "Configure the system-wide Flatpak remote flathub using its official repository definition, and install the application org.gnome.Calculator for all users.",
-    "hint": "Review flatpak remote-add and install.",
-    "setup": "flatpak uninstall --system -y org.gnome.Calculator 2>/dev/null || true",
+    "description": "Add the local repository /opt/gym-flatpak-repo as system remote gym-flatpak, then install org.gym.Calculator in the system installation. The local unsigned fixture is trusted for this exercise only.",
+    "hint": "Review flatpak remote-add and install --system.",
+    "setup": "bash {flatpak_fixture}; flatpak uninstall --system -y org.gym.Calculator 2>/dev/null || true; flatpak remote-delete --system --force gym-flatpak 2>/dev/null || true",
     "checks": [
-      "flatpak remotes --system --columns=name | grep -qx flathub",
-      "flatpak info --system org.gnome.Calculator >/dev/null"
+      "flatpak remotes --system --columns=name,url | grep -E '^gym-flatpak[[:space:]]+file:///opt/gym-flatpak-repo/?$'",
+      "test \"$(flatpak info --system --show-origin org.gym.Calculator)\" = gym-flatpak"
     ],
     "requires": [
       "flatpak"
@@ -101,9 +101,9 @@
     "id": "native-flatpak-enable",
     "group": "system",
     "kind": "native",
-    "description": "enable the system remote gym-flatpak without deleting it.",
+    "description": "Enable the system remote gym-flatpak without deleting it.",
     "hint": "Review flatpak remote-modify.",
-    "setup": "flatpak remote-add --system --if-not-exists gym-flatpak https://flathub.org/repo/flathub.flatpakrepo; flatpak remote-modify --system --disable gym-flatpak",
+    "setup": "bash {flatpak_fixture}; flatpak remote-delete --system --force gym-flatpak 2>/dev/null || true; flatpak remote-add --system --no-gpg-verify gym-flatpak /opt/gym-flatpak-repo; flatpak remote-modify --system --disable gym-flatpak",
     "checks": [
       "flatpak remotes --system --show-disabled --columns=name,options | awk '$1==\"gym-flatpak\" && $0 !~ /disabled/ {ok=1} END {exit !ok}'"
     ],
@@ -116,9 +116,9 @@
     "id": "native-flatpak-disable",
     "group": "system",
     "kind": "native",
-    "description": "disable the system remote gym-flatpak without deleting it.",
+    "description": "Disable the system remote gym-flatpak without deleting it.",
     "hint": "Review flatpak remote-modify.",
-    "setup": "flatpak remote-add --system --if-not-exists gym-flatpak https://flathub.org/repo/flathub.flatpakrepo; flatpak remote-modify --system --enable gym-flatpak",
+    "setup": "bash {flatpak_fixture}; flatpak remote-delete --system --force gym-flatpak 2>/dev/null || true; flatpak remote-add --system --no-gpg-verify gym-flatpak /opt/gym-flatpak-repo; flatpak remote-modify --system --enable gym-flatpak",
     "checks": [
       "flatpak remotes --system --show-disabled --columns=name,options | awk '$1==\"gym-flatpak\" && $0 ~ /disabled/ {ok=1} END {exit !ok}'"
     ],
@@ -131,12 +131,12 @@
     "id": "native-flatpak-user",
     "group": "system",
     "kind": "native",
-    "description": "Install org.gnome.Calculator from Flathub for your current regular user.",
-    "hint": "Review flatpak remote-add and install --user.",
-    "setup": "runuser -u {user} -- flatpak uninstall --user -y org.gnome.Calculator 2>/dev/null || true",
+    "description": "Install org.gym.Calculator and org.gym.Notes from the local gym-user-flatpak remote for your current regular user (stable branch).",
+    "hint": "Review flatpak remote-ls and install --user.",
+    "setup": "bash {flatpak_fixture}; runuser -u {user} -- flatpak uninstall --user -y org.gym.Calculator 2>/dev/null || true; runuser -u {user} -- flatpak uninstall --user -y org.gym.Notes 2>/dev/null || true; runuser -u {user} -- flatpak remote-delete --user --force gym-user-flatpak 2>/dev/null || true; runuser -u {user} -- flatpak remote-add --user --no-gpg-verify gym-user-flatpak /opt/gym-flatpak-repo",
     "checks": [
-      "runuser -u {user} -- flatpak info --user org.gnome.Calculator >/dev/null",
-      "runuser -u {user} -- flatpak remotes --user --columns=name | grep -qx flathub"
+      "test \"$(runuser -u {user} -- flatpak info --user --show-origin org.gym.Calculator//stable)\" = gym-user-flatpak",
+      "test \"$(runuser -u {user} -- flatpak info --user --show-origin org.gym.Notes//stable)\" = gym-user-flatpak"
     ],
     "requires": [
       "flatpak",
@@ -148,12 +148,12 @@
     "id": "native-flatpak-remove",
     "group": "system",
     "kind": "native",
-    "description": "Remove org.gnome.Calculator from the system installation while retaining Flathub.",
-    "hint": "Review flatpak uninstall.",
-    "setup": "flatpak remote-add --system --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo; flatpak remote-modify --system --enable flathub; flatpak install --system -y flathub org.gnome.Calculator",
+    "description": "Remove org.gym.Calculator from the system installation while retaining gym-flatpak.",
+    "hint": "Review flatpak uninstall --system.",
+    "setup": "bash {flatpak_fixture}; flatpak remote-delete --system --force gym-flatpak 2>/dev/null || true; flatpak remote-add --system --no-gpg-verify gym-flatpak /opt/gym-flatpak-repo; flatpak install --system -y gym-flatpak org.gym.Calculator",
     "checks": [
-      "! flatpak info --system org.gnome.Calculator >/dev/null 2>&1",
-      "flatpak remotes --system --show-disabled --columns=name | grep -qx flathub"
+      "! flatpak info --system org.gym.Calculator >/dev/null 2>&1",
+      "flatpak remotes --system --show-disabled --columns=name | grep -qx gym-flatpak"
     ],
     "requires": [
       "flatpak"
@@ -246,13 +246,12 @@
     "id": "native-flatpak-user-remote",
     "group": "system",
     "kind": "native",
-    "description": "Add Flathub as a user-level remote named gym-user-flatpak. Do not configure this remote system-wide.",
+    "description": "Add /opt/gym-flatpak-repo as a user-level remote named gym-user-flatpak. The local unsigned fixture is trusted for this exercise only. Do not configure this remote system-wide.",
     "hint": "Review flatpak remote-add --user.",
-    "setup": "runuser -u {user} -- flatpak remote-delete --user --force gym-user-flatpak 2>/dev/null || true",
+    "setup": "bash {flatpak_fixture}; runuser -u {user} -- flatpak remote-delete --user --force gym-user-flatpak 2>/dev/null || true",
     "checks": [
-      "runuser -u {user} -- flatpak remotes --user --columns=name | grep -Fx gym-user-flatpak",
-      "! flatpak remotes --system --columns=name | grep -Fx gym-user-flatpak",
-      "runuser -u {user} -- flatpak remotes --user --columns=name,url | grep -E '^gym-user-flatpak[[:space:]]+https://(dl\\.)?flathub\\.org/'"
+      "runuser -u {user} -- flatpak remotes --user --columns=name,url | grep -E '^gym-user-flatpak[[:space:]]+file:///opt/gym-flatpak-repo/?$'",
+      "! flatpak remotes --system --columns=name | grep -Fx gym-user-flatpak"
     ],
     "requires": [
       "flatpak",
@@ -266,7 +265,7 @@
     "kind": "native",
     "description": "Remove the gym-user-flatpak remote from your user installation. Preserve other remotes.",
     "hint": "Review flatpak remote-delete --user.",
-    "setup": "runuser -u {user} -- flatpak remote-add --user --if-not-exists gym-user-flatpak https://flathub.org/repo/flathub.flatpakrepo",
+    "setup": "bash {flatpak_fixture}; runuser -u {user} -- flatpak uninstall --user -y org.gym.Calculator 2>/dev/null || true; runuser -u {user} -- flatpak uninstall --user -y org.gym.Notes 2>/dev/null || true; runuser -u {user} -- flatpak uninstall --user -y org.gym.Platform 2>/dev/null || true; runuser -u {user} -- flatpak remote-delete --user --force gym-user-flatpak 2>/dev/null || true; runuser -u {user} -- flatpak remote-add --user --no-gpg-verify gym-user-flatpak /opt/gym-flatpak-repo",
     "checks": [
       "! runuser -u {user} -- flatpak remotes --user --show-disabled --columns=name | grep -Fx gym-user-flatpak"
     ],
@@ -308,5 +307,39 @@
       "runuser"
     ],
     "conflict": "at"
+  },
+  {
+    "id": "native-flatpak-remote-list",
+    "group": "system",
+    "kind": "native",
+    "description": "List available applications on gym-user-flatpak (not installed applications). Write only the application IDs, one per line in alphabetical order, to {result}.",
+    "hint": "Review flatpak remote-ls --app --columns=application.",
+    "setup": "bash {flatpak_fixture}; runuser -u {user} -- flatpak remote-delete --user --force gym-user-flatpak 2>/dev/null || true; runuser -u {user} -- flatpak remote-add --user --no-gpg-verify gym-user-flatpak /opt/gym-flatpak-repo",
+    "checks": [
+      "test \"$(cat {result})\" = \"$(printf 'org.gym.Calculator\\norg.gym.Notes')\""
+    ],
+    "requires": [
+      "flatpak",
+      "runuser"
+    ],
+    "conflict": "flatpak"
+  },
+  {
+    "id": "native-flatpak-user-uninstall",
+    "group": "system",
+    "kind": "native",
+    "description": "Remove org.gym.Notes from the regular user's installation. Preserve gym-user-flatpak and org.gym.Calculator.",
+    "hint": "Review flatpak uninstall --user.",
+    "setup": "bash {flatpak_fixture}; runuser -u {user} -- flatpak remote-delete --user --force gym-user-flatpak 2>/dev/null || true; runuser -u {user} -- flatpak remote-add --user --no-gpg-verify gym-user-flatpak /opt/gym-flatpak-repo; runuser -u {user} -- flatpak install --user -y gym-user-flatpak org.gym.Calculator org.gym.Notes",
+    "checks": [
+      "! runuser -u {user} -- flatpak info --user org.gym.Notes >/dev/null 2>&1",
+      "runuser -u {user} -- flatpak info --user org.gym.Calculator >/dev/null",
+      "runuser -u {user} -- flatpak remotes --user --columns=name | grep -Fx gym-user-flatpak"
+    ],
+    "requires": [
+      "flatpak",
+      "runuser"
+    ],
+    "conflict": "flatpak"
   }
 ]
