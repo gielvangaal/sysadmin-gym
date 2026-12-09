@@ -1,4 +1,4 @@
-# Sysadmin Gym v5.0.1 — Native RHEL
+# Sysadmin Gym v5.0.3 — Native RHEL
 
 Practice actual RHCSA-style administration on a disposable RHEL 10 VM. Gym prepares the real system, presents English outcome-based exercises, checks the system state and records progress. The VM is the lab. There are no alternate account databases, offline configuration exercises or private namespace tasks in the active catalog.
 
@@ -18,7 +18,7 @@ Run Gym as your regular user with sudo privileges:
 ./gym.sh reset
 ```
 
-No device arguments are needed. If no suitable extra disk exists, Gym selects swap or tmpfs tasks instead. With only one physical NIC, networking tasks may change the primary connection; use the VM console. Seven tasks are selected by default using the existing adaptive history. Network rounds include address analysis (IPv4 or IPv6) alongside real interface exercises when available. More complex exercises may require more than 30 minutes or a reboot.
+No device arguments are needed. If no suitable extra disk exists, Gym selects swap or tmpfs tasks instead. With only one physical NIC, networking tasks may change the primary connection; use the VM console. Seven tasks are selected by default, one randomly from each training category when eligible: network analysis, network configuration, storage, system operations, software and scheduling, accounts and security, and essential tools. Repeated A/B and file-audit variants do not increase family weight. History is still recorded, but does not influence selection. More complex exercises may require more than 30 minutes or a reboot.
 
 ## Recovery
 
@@ -26,4 +26,4 @@ Preparation and your work modify the actual VM. Reset removes the workspace and 
 
 ## Distribution
 
-Run scripts/package.sh in a checkout of this branch to build dist/sysadmin-gym-v5-0-1.tar.gz. See README-INSTALL.md. Existing module layout and exercise history are retained; old simulation-only task definitions are removed from the active catalog. This release requires native VM testing.
+Run scripts/package.sh in a checkout of this branch to build dist/sysadmin-gym-v5-0-3.tar.gz. See README-INSTALL.md. Existing module layout and exercise history are retained; old simulation-only task definitions are removed from the active catalog. This release requires native VM testing.
