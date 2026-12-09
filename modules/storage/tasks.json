@@ -36,14 +36,15 @@
     "id": "storage-live-xfs",
     "group": "storage",
     "kind": "native",
-    "description": "On disk {disk}, create a GPT partition of approximately 768 MiB. Format it with XFS and mount it at /mnt/gym-data. The mount must persist across reboots.",
+    "description": "On disk {disk}, create a GPT partition of approximately 768 MiB. Format it with XFS and mount it at /mnt/gym-data. The mount must persist across reboots. Use the filesystem UUID or label in /etc/fstab.",
     "hint": "Review lsblk, parted, mkfs.xfs, blkid and fstab.",
     "setup": "mkdir -p /mnt/gym-data; umount /mnt/gym-data 2>/dev/null || true; sed -i '\\|[[:space:]]/mnt/gym-data[[:space:]]|d' /etc/fstab",
     "checks": [
       "test \"$(lsblk -dn -o PTTYPE {disk})\" = gpt",
       "p=$(findmnt -rn -M /mnt/gym-data -o SOURCE); test \"$(lsblk -ndo PKNAME \"$p\")\" = \"$(basename {disk})\"; test \"$(lsblk -ndo TYPE \"$p\")\" = part; s=$(blockdev --getsize64 \"$p\"); test \"$s\" -ge 790000000 && test \"$s\" -le 820000000",
       "findmnt -rn -M /mnt/gym-data -o FSTYPE | grep -qx xfs",
-      "findmnt --fstab --evaluate -rn -M /mnt/gym-data -o SOURCE | grep -Fx \"$(findmnt -rn -M /mnt/gym-data -o SOURCE)\""
+      "findmnt --fstab --evaluate -rn -M /mnt/gym-data -o SOURCE | grep -Fx \"$(findmnt -rn -M /mnt/gym-data -o SOURCE)\"",
+      "findmnt --fstab -rn -M /mnt/gym-data -o SOURCE | grep -E '^(UUID|LABEL)='"
     ],
     "requires": [
       "parted",
@@ -57,7 +58,7 @@
     "id": "storage-live-lvm",
     "group": "storage",
     "kind": "native",
-    "description": "Use disk {disk} to create a physical volume, volume group gymvg and logical volume data of 512 MiB. Format it with XFS and mount at /srv/gym-data persistently.",
+    "description": "Use disk {disk} to create a physical volume, volume group gymvg and logical volume data of 512 MiB. Format it with XFS and mount at /srv/gym-data persistently. Use the filesystem UUID or label in /etc/fstab.",
     "hint": "Review pvcreate, vgcreate, lvcreate, mkfs and fstab.",
     "setup": "mkdir -p /srv/gym-data; umount /srv/gym-data 2>/dev/null || true; sed -i '\\|[[:space:]]/srv/gym-data[[:space:]]|d' /etc/fstab",
     "checks": [
@@ -65,7 +66,8 @@
       "pvs --noheadings -o pv_name,vg_name | awk '$2==\"gymvg\" {print $1}' | while read -r p; do test \"$p\" = {disk} || test \"$(lsblk -ndo PKNAME \"$p\")\" = \"$(basename {disk})\" || exit 1; done",
       "test \"$(findmnt -rn -M /srv/gym-data -o FSTYPE)\" = xfs",
       "test \"$(readlink -f \"$(findmnt -rn -M /srv/gym-data -o SOURCE)\")\" = \"$(readlink -f /dev/gymvg/data)\"",
-      "test \"$(readlink -f \"$(findmnt --fstab --evaluate -rn -M /srv/gym-data -o SOURCE)\")\" = \"$(readlink -f /dev/gymvg/data)\""
+      "test \"$(readlink -f \"$(findmnt --fstab --evaluate -rn -M /srv/gym-data -o SOURCE)\")\" = \"$(readlink -f /dev/gymvg/data)\"",
+      "findmnt --fstab -rn -M /srv/gym-data -o SOURCE | grep -E '^(UUID|LABEL)='"
     ],
     "requires": [
       "lvs",
@@ -79,13 +81,14 @@
     "id": "native-ext4",
     "group": "storage",
     "kind": "native",
-    "description": "Create an approximately 512 MiB partition on {disk}, format it as ext4 and mount it persistently at /mnt/gym-ext4.",
+    "description": "Create an approximately 512 MiB partition on {disk}, format it as ext4 and mount it persistently at /mnt/gym-ext4. Use the filesystem UUID or label in /etc/fstab.",
     "hint": "Review partitioning, mkfs.ext4 and fstab.",
     "setup": "mkdir -p /mnt/gym-ext4; umount /mnt/gym-ext4 2>/dev/null || true; sed -i '\\|[[:space:]]/mnt/gym-ext4[[:space:]]|d' /etc/fstab",
     "checks": [
       "p=$(findmnt -rn -M /mnt/gym-ext4 -o SOURCE); test \"$(lsblk -ndo PKNAME \"$p\")\" = \"$(basename {disk})\"; s=$(blockdev --getsize64 \"$p\"); test \"$s\" -ge 520000000 && test \"$s\" -le 550000000",
       "findmnt -rn -M /mnt/gym-ext4 -o FSTYPE | grep -qx ext4",
-      "findmnt --fstab --evaluate -rn -M /mnt/gym-ext4 -o SOURCE | grep -Fx \"$(findmnt -rn -M /mnt/gym-ext4 -o SOURCE)\""
+      "findmnt --fstab --evaluate -rn -M /mnt/gym-ext4 -o SOURCE | grep -Fx \"$(findmnt -rn -M /mnt/gym-ext4 -o SOURCE)\"",
+      "findmnt --fstab -rn -M /mnt/gym-ext4 -o SOURCE | grep -E '^(UUID|LABEL)='"
     ],
     "requires": [
       "parted",
@@ -256,6 +259,65 @@
     "requires": [
       "findmnt",
       "mountpoint"
+    ]
+  },
+  {
+    "id": "storage-lvm-extend",
+    "group": "storage",
+    "kind": "workbench",
+    "operation": "live_lvm",
+    "description": "Extend a real loop-backed volume group, logical volume and mounted XFS filesystem.",
+    "hint": "Review losetup, pvcreate, vgextend, lvextend and xfs_growfs.",
+    "requires": [
+      "losetup",
+      "pvcreate",
+      "vgcreate",
+      "vgextend",
+      "lvcreate",
+      "lvextend",
+      "mkfs.xfs",
+      "xfs_growfs"
+    ]
+  },
+  {
+    "id": "storage-native-lv-delete",
+    "group": "storage",
+    "kind": "native",
+    "description": "Remove logical volume discard from exercise VG gym-remove-{password}, preserving logical volume retain. Use only the loop device backed by {target}/lvm.img. After grading, deactivate/remove the practice VG and detach the loop device before reset.",
+    "hint": "Review lvs and lvremove; use --devices to scope LVM.",
+    "setup": "install -d -o {user} {target}; truncate -s 384M {target}/lvm.img; loop=$(losetup --find --show {target}/lvm.img); pvcreate --devices \"$loop\" \"$loop\"; vgcreate --devices \"$loop\" gym-remove-{password} \"$loop\"; lvcreate --devices \"$loop\" -L 64M -n discard gym-remove-{password}; lvcreate --devices \"$loop\" -L 64M -n retain gym-remove-{password}",
+    "checks": [
+      "loop=$(losetup -j {target}/lvm.img | cut -d: -f1); test -b \"$loop\"; lvs --devices \"$loop\" --noheadings -o lv_name gym-remove-{password} | xargs | grep -Fx retain"
+    ],
+    "requires": [
+      "losetup",
+      "pvcreate",
+      "vgcreate",
+      "lvcreate",
+      "lvremove",
+      "lvs"
+    ]
+  },
+  {
+    "id": "storage-native-pv-delete",
+    "group": "storage",
+    "kind": "native",
+    "description": "Remove both logical volumes, the practice VG gym-remove-{password} and its PV label on the loop device backed by {target}/lvm.img. Leave the loop attached until grading, then detach it before reset.",
+    "hint": "Review lvremove, vgremove, pvremove; use --devices to scope LVM.",
+    "setup": "install -d -o {user} {target}; truncate -s 384M {target}/lvm.img; loop=$(losetup --find --show {target}/lvm.img); pvcreate --devices \"$loop\" \"$loop\"; vgcreate --devices \"$loop\" gym-remove-{password} \"$loop\"; lvcreate --devices \"$loop\" -L 64M -n discard gym-remove-{password}; lvcreate --devices \"$loop\" -L 64M -n retain gym-remove-{password}",
+    "checks": [
+      "loop=$(losetup -j {target}/lvm.img | cut -d: -f1); test -b \"$loop\"; ! blkid -p -s TYPE -o value \"$loop\" | grep -Fx LVM2_member",
+      "loop=$(losetup -j {target}/lvm.img | cut -d: -f1); test -b \"$loop\"; ! vgs --devices \"$loop\" --noheadings -o vg_name | grep -Fw gym-remove-{password}"
+    ],
+    "requires": [
+      "losetup",
+      "pvcreate",
+      "vgcreate",
+      "lvcreate",
+      "lvremove",
+      "vgremove",
+      "pvremove",
+      "blkid"
     ]
   }
 ]
