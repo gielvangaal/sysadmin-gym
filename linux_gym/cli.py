@@ -121,19 +121,50 @@ ESSENTIAL_FAMILIES = {
 }
 
 
+RELATED_FAMILIES = {
+    'system-operations': {
+        'workbench-process-pause': 'process-stop-resume',
+        'workbench-process-resume': 'process-stop-resume',
+        'workbench-process-nice': 'process-priority',
+        'workbench-process-start-nice': 'process-priority',
+        'observe-05': 'process-termination',
+        'workbench-process-terminate': 'process-termination',
+        'observe-06': 'service-status',
+        'bonus-17': 'service-status',
+        'recovery-service-stop': 'service-control',
+        'recovery-service-1': 'service-control',
+    },
+    'accounts-security': {
+        'mode': 'permissions', 'symbolic': 'permissions',
+        'bonus-14': 'user-identity', 'bonus-16': 'user-identity',
+        'workbench-acl-inherit': 'acl', 'practical-acl': 'acl',
+        'workbench-selinux-mode': 'selinux-mode', 'native-account-selinux-permissive': 'selinux-mode',
+    },
+    'essential-tools': {
+        'workbench-rsync-mirror': 'file-transfer', 'native-ssh-scp': 'file-transfer',
+        'native-ssh-rsync': 'file-transfer',
+    },
+}
+
+
 def training_family(task):
     tid = task['id']
     family = (task['operation'] if task['kind'] == 'file_audit' else
               task['kind'] if task['kind'] in ('mode', 'symbolic', 'umask') else
               tid[:-2] if tid.endswith(('-A', '-B')) else tid)
-    if training_category(task) == 'essential-tools':
-        return ESSENTIAL_FAMILIES.get(family, family)
-    return family
+    category = training_category(task)
+    if category == 'essential-tools':
+        family = ESSENTIAL_FAMILIES.get(family, family)
+    return RELATED_FAMILIES.get(category, {}).get(family, family)
+
+
+def training_tasks():
+    # These legacy observations have unreliable graders; TLS is outside EX200.
+    return [t for t in TASKS if t['group'] != 'tls' and t['kind'] not in ('cpu', 'journal', 'block')]
 
 
 def choose_tasks(count, system, iface=None, disk=None):
-    pool = [t for t in TASKS if tools_available(t)
-            and t['kind'] not in ('cpu', 'journal', 'block')
+    pool = [t for t in training_tasks() if tools_available(t)
             and (not t.get('interface') or iface)
             and (not t.get('disk') or disk)]
     selected = []
@@ -350,7 +381,7 @@ def start(args):
     subprocess.run(['sudo','-v'],check=True)
     if shutil.which('python3') is None:raise SystemExit('python3 is missing.')
     backup=snapshot();seed_workspace()
-    if any(t['group']=='tls' for t in TASKS):
+    if any(t['group']=='tls' for t in training_tasks()):
         cert=WORK/'sample-cert.pem'
         if shutil.which('openssl'):
             cp=run('openssl','req','-x509','-newkey','rsa:2048','-nodes','-keyout',str(WORK/'sample-key.pem'),'-out',str(cert),'-subj','/CN=sysadmin-gym.local','-days','365')
@@ -603,9 +634,8 @@ def main():
     elif a.command=='stats':
         summary(ROOT)
     elif a.command=='list':
-        from collections import Counter
-        groups = Counter(task['group'] for task in TASKS)
-        outcomes = {(task['group'], task['kind'], task.get('operation')) for task in TASKS}
-        print(f'Task catalog: {len(TASKS)} templates across {len(outcomes)} exercise families')
-        print(dict(groups))
+        active = training_tasks()
+        for category in TRAINING_CATEGORIES:
+            entries = [t for t in active if training_category(t) == category]
+            print(f'{category}: {len({training_family(t) for t in entries})} families, {len(entries)} templates')
 if __name__=='__main__':main()
