@@ -331,5 +331,94 @@
       "runuser",
       "timeout"
     ]
+  },
+  {
+    "id": "native-account-ssh-login",
+    "group": "practical",
+    "kind": "native",
+    "description": "Configure key-based SSH authentication from your regular user to gymsshuser@127.0.0.1 using the supplied key {target}/id_ed25519. The account must accept the key without a password prompt.",
+    "hint": "Review ssh-copy-id, authorized_keys, ownership and permissions.",
+    "setup": "install -d -o {user} {target}; id gymsshuser >/dev/null 2>&1 || useradd -m -s /bin/bash gymsshuser; usermod -s /bin/bash gymsshuser; printf 'gymsshuser:%s\\n' {password} | chpasswd; install -d -m 700 -o gymsshuser -g gymsshuser /home/gymsshuser/.ssh; rm -f /home/gymsshuser/.ssh/authorized_keys; systemctl enable --now sshd; runuser -u {user} -- ssh-keygen -q -t ed25519 -N '' -f {target}/id_ed25519",
+    "checks": [
+      "runuser -u {user} -- ssh -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile={target}/known_hosts -i {target}/id_ed25519 gymsshuser@127.0.0.1 id -un | grep -Fx gymsshuser"
+    ],
+    "requires": [
+      "sshd",
+      "ssh",
+      "ssh-keygen",
+      "runuser",
+      "restorecon",
+      "useradd",
+      "systemctl"
+    ],
+    "conflict": "ssh"
+  },
+  {
+    "id": "native-account-ssh-hostkey",
+    "group": "practical",
+    "kind": "native",
+    "description": "Use SSH host-key discovery to obtain the current local SSH server's ED25519 fingerprint. Record only the SHA256 fingerprint in {result}.",
+    "hint": "Review ssh-keyscan and ssh-keygen -lf.",
+    "setup": "systemctl enable --now sshd; ssh-keygen -A",
+    "checks": [
+      "test \"$(cat {result})\" = \"$(ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}')\""
+    ],
+    "requires": [
+      "sshd",
+      "ssh-keyscan",
+      "ssh-keygen",
+      "systemctl"
+    ],
+    "conflict": "ssh"
+  },
+  {
+    "id": "native-ssh-scp",
+    "group": "practical",
+    "kind": "native",
+    "description": "Securely copy {target}/report.txt to gymsshuser@127.0.0.1:/home/gymsshuser/report.txt using the supplied private key {target}/id_ed25519. Preserve the source file.",
+    "hint": "Review scp -i and SSH host-key verification.",
+    "setup": "install -d -o {user} {target}; id gymsshuser >/dev/null 2>&1 || useradd -m -s /bin/bash gymsshuser; usermod -s /bin/bash gymsshuser; printf 'gymsshuser:%s\\n' {password} | chpasswd; install -d -m 700 -o gymsshuser -g gymsshuser /home/gymsshuser/.ssh; rm -f /home/gymsshuser/.ssh/authorized_keys; systemctl enable --now sshd; runuser -u {user} -- ssh-keygen -q -t ed25519 -N '' -f {target}/id_ed25519; install -m 600 -o gymsshuser -g gymsshuser {target}/id_ed25519.pub /home/gymsshuser/.ssh/authorized_keys; restorecon -RF /home/gymsshuser/.ssh; rm -f /home/gymsshuser/report.txt; printf 'gym-report-{number}\\n' > {target}/report.txt; chown {user} {target}/report.txt",
+    "checks": [
+      "test \"$(cat /home/gymsshuser/report.txt)\" = 'gym-report-{number}'",
+      "test \"$(stat -c %U /home/gymsshuser/report.txt)\" = gymsshuser",
+      "test \"$(cat {target}/report.txt)\" = 'gym-report-{number}'"
+    ],
+    "requires": [
+      "sshd",
+      "ssh",
+      "ssh-keygen",
+      "runuser",
+      "restorecon",
+      "useradd",
+      "systemctl",
+      "scp"
+    ],
+    "conflict": "ssh",
+    "training_category": "essential-tools"
+  },
+  {
+    "id": "native-ssh-rsync",
+    "group": "practical",
+    "kind": "native",
+    "description": "Synchronize {target}/source/ to gymsshuser@127.0.0.1:/home/gymsshuser/gym-sync/ over SSH using the key {target}/id_ed25519. Preserve file contents and modes; remove the obsolete remote file.",
+    "hint": "Review rsync -a --delete -e ssh.",
+    "setup": "install -d -o {user} {target}; id gymsshuser >/dev/null 2>&1 || useradd -m -s /bin/bash gymsshuser; usermod -s /bin/bash gymsshuser; printf 'gymsshuser:%s\\n' {password} | chpasswd; install -d -m 700 -o gymsshuser -g gymsshuser /home/gymsshuser/.ssh; rm -f /home/gymsshuser/.ssh/authorized_keys; systemctl enable --now sshd; runuser -u {user} -- ssh-keygen -q -t ed25519 -N '' -f {target}/id_ed25519; install -m 600 -o gymsshuser -g gymsshuser {target}/id_ed25519.pub /home/gymsshuser/.ssh/authorized_keys; restorecon -RF /home/gymsshuser/.ssh; install -d -o {user} {target}/source; printf 'gym-sync-{number}\\n' > {target}/source/report; chmod 640 {target}/source/report; chown {user} {target}/source/report; install -d -o gymsshuser /home/gymsshuser/gym-sync; touch /home/gymsshuser/gym-sync/obsolete",
+    "checks": [
+      "test \"$(cat /home/gymsshuser/gym-sync/report)\" = 'gym-sync-{number}'",
+      "test \"$(stat -c '%a:%U' /home/gymsshuser/gym-sync/report)\" = 640:gymsshuser",
+      "test ! -e /home/gymsshuser/gym-sync/obsolete"
+    ],
+    "requires": [
+      "sshd",
+      "ssh",
+      "ssh-keygen",
+      "runuser",
+      "restorecon",
+      "useradd",
+      "systemctl",
+      "rsync"
+    ],
+    "conflict": "ssh",
+    "training_category": "essential-tools"
   }
 ]
