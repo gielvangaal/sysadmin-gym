@@ -80,5 +80,84 @@
     "requires": [
       "grubby"
     ]
+  },
+  {
+    "id": "native-rpm-remove",
+    "group": "system",
+    "kind": "native",
+    "description": "Remove the installed gym-workload RPM.",
+    "hint": "Review dnf remove.",
+    "setup": "mkdir -p /opt/gym-repo; cp -a {fixture}/. /opt/gym-repo/; rpm --import /opt/gym-repo/KEY.asc; rpm -q gym-workload >/dev/null || rpm -i /opt/gym-repo/gym-workload-1.0-1.noarch.rpm",
+    "checks": [
+      "! rpm -q gym-workload"
+    ],
+    "requires": [
+      "rpm",
+      "dnf"
+    ],
+    "conflict": "rpm"
+  },
+  {
+    "id": "native-flatpak-enable",
+    "group": "system",
+    "kind": "native",
+    "description": "enable the system remote gym-flatpak without deleting it.",
+    "hint": "Review flatpak remote-modify.",
+    "setup": "flatpak remote-add --system --if-not-exists gym-flatpak https://flathub.org/repo/flathub.flatpakrepo; flatpak remote-modify --system --disable gym-flatpak",
+    "checks": [
+      "flatpak remotes --system --show-disabled --columns=name,options | awk '$1==\"gym-flatpak\" && $0 !~ /disabled/ {ok=1} END {exit !ok}'"
+    ],
+    "requires": [
+      "flatpak"
+    ],
+    "conflict": "flatpak"
+  },
+  {
+    "id": "native-flatpak-disable",
+    "group": "system",
+    "kind": "native",
+    "description": "disable the system remote gym-flatpak without deleting it.",
+    "hint": "Review flatpak remote-modify.",
+    "setup": "flatpak remote-add --system --if-not-exists gym-flatpak https://flathub.org/repo/flathub.flatpakrepo; flatpak remote-modify --system --enable gym-flatpak",
+    "checks": [
+      "flatpak remotes --system --show-disabled --columns=name,options | awk '$1==\"gym-flatpak\" && $0 ~ /disabled/ {ok=1} END {exit !ok}'"
+    ],
+    "requires": [
+      "flatpak"
+    ],
+    "conflict": "flatpak"
+  },
+  {
+    "id": "native-flatpak-user",
+    "group": "system",
+    "kind": "native",
+    "description": "Install org.gnome.Calculator from Flathub for your current regular user.",
+    "hint": "Review flatpak remote-add and install --user.",
+    "setup": "runuser -u \"$SUDO_USER\" -- flatpak uninstall --user -y org.gnome.Calculator 2>/dev/null || true",
+    "checks": [
+      "runuser -u \"$SUDO_USER\" -- flatpak info --user org.gnome.Calculator >/dev/null",
+      "runuser -u \"$SUDO_USER\" -- flatpak remotes --user --columns=name | grep -qx flathub"
+    ],
+    "requires": [
+      "flatpak",
+      "runuser"
+    ],
+    "conflict": "flatpak"
+  },
+  {
+    "id": "native-flatpak-remove",
+    "group": "system",
+    "kind": "native",
+    "description": "Remove org.gnome.Calculator from the system installation while retaining Flathub.",
+    "hint": "Review flatpak uninstall.",
+    "setup": "flatpak remote-add --system --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo; flatpak remote-modify --system --enable flathub; flatpak install --system -y flathub org.gnome.Calculator",
+    "checks": [
+      "! flatpak info --system org.gnome.Calculator >/dev/null 2>&1",
+      "flatpak remotes --system --show-disabled --columns=name | grep -qx flathub"
+    ],
+    "requires": [
+      "flatpak"
+    ],
+    "conflict": "flatpak"
   }
 ]
