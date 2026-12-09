@@ -9,4 +9,16 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 -m compileall -q linux_gym
       - run: python3 tests/balanced.py
-      - run: bash -n scripts/package.sh fixtures/flatpak/build.sh
+      - run: bash -n scripts/package.sh
+      - run: bash -n fixtures/flatpak/build.sh
+      - name: Smoke-test local Flatpak repository
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends flatpak
+          sudo bash fixtures/flatpak/build.sh
+          flatpak remote-add --user --no-gpg-verify gym-test /opt/gym-flatpak-repo
+          flatpak remote-ls --user --app --columns=application gym-test | grep -Fx org.gym.Calculator
+          flatpak install --user -y gym-test org.gym.Calculator org.gym.Notes
+          flatpak info --user org.gym.Calculator
+          flatpak uninstall --user -y org.gym.Notes
+          ! flatpak info --user org.gym.Notes
