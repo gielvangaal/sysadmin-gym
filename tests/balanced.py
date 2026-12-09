@@ -2,6 +2,8 @@
 import collections
 import subprocess
 import sys
+import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -62,6 +64,42 @@ class BalancedTraining(unittest.TestCase):
 
     def test_workers_compile(self):
         compile(cli.workbench.WORKER, '<practice worker>', 'exec')
+
+    def test_real_background_worker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            target = workspace / 'ex01'
+            task = cli.workbench.prepare({'target': str(target), 'operation': 'process_start'})
+            script = target / 'task101.sh'
+            self.assertFalse(cli.workbench.check(task))
+            script.chmod(0o755)
+            proc = subprocess.Popen([str(script)], start_new_session=True)
+            try:
+                for _ in range(50):
+                    if (target / '.worker.json').exists():
+                        break
+                    time.sleep(0.05)
+                self.assertTrue(cli.workbench.check(task))
+            finally:
+                cli.workbench.stop_workers(workspace)
+                if proc.poll() is None:
+                    proc.terminate()
+                proc.wait(timeout=5)
+
+    def test_cpu_and_memory_workers(self):
+        for operation in ('process_cpu', 'process_memory'):
+            with tempfile.TemporaryDirectory() as directory:
+                workspace = Path(directory)
+                target = workspace / 'ex01'
+                try:
+                    task = cli.workbench.prepare({'target': str(target), 'operation': operation})
+                    answer = target / 'answer.txt'
+                    answer.write_text(str(next(w['pid'] for w in task['workers'] if w['pid'] != task['answer_pid'])))
+                    self.assertFalse(cli.workbench.check(task))
+                    answer.write_text(str(task['answer_pid']))
+                    self.assertTrue(cli.workbench.check(task))
+                finally:
+                    cli.workbench.stop_workers(workspace)
 
 
 if __name__ == '__main__':
