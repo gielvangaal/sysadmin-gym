@@ -93,5 +93,56 @@
     ],
     "disk": true,
     "conflict": "disk"
+  },
+  {
+    "id": "storage-native-vfat",
+    "group": "storage",
+    "kind": "native",
+    "description": "Create a 64 MiB VFAT filesystem in /var/tmp/gym-vfat.img and mount it at /mnt/gym-vfat.",
+    "hint": "Review mkfs.vfat and mount -o loop.",
+    "setup": "mkdir -p /mnt/gym-vfat; if mountpoint -q /mnt/gym-vfat; then umount /mnt/gym-vfat; fi; rm -f /var/tmp/gym-vfat.img; truncate -s 64M /var/tmp/gym-vfat.img",
+    "checks": [
+      "findmnt -rn -M /mnt/gym-vfat -o FSTYPE | grep -qx vfat",
+      "src=$(findmnt -rn -M /mnt/gym-vfat -o SOURCE); losetup -n -O BACK-FILE \"$src\" | grep -Fx /var/tmp/gym-vfat.img"
+    ],
+    "requires": [
+      "mkfs.vfat",
+      "losetup",
+      "mountpoint"
+    ]
+  },
+  {
+    "id": "storage-native-unmount",
+    "group": "storage",
+    "kind": "native",
+    "description": "Unmount the practice tmpfs at /mnt/gym-unmount and remove its persistent mount entry.",
+    "hint": "Review umount and fstab.",
+    "setup": "mkdir -p /mnt/gym-unmount; if mountpoint -q /mnt/gym-unmount; then umount /mnt/gym-unmount; fi; sed -i '\\|[[:space:]]/mnt/gym-unmount[[:space:]]|d' /etc/fstab; printf 'tmpfs /mnt/gym-unmount tmpfs size=16M 0 0\\n' >> /etc/fstab; mount /mnt/gym-unmount",
+    "checks": [
+      "! mountpoint -q /mnt/gym-unmount",
+      "! findmnt --fstab -rn -M /mnt/gym-unmount | grep ."
+    ],
+    "requires": [
+      "mountpoint",
+      "findmnt"
+    ]
+  },
+  {
+    "id": "storage-native-swap-disable",
+    "group": "storage",
+    "kind": "native",
+    "description": "Deactivate the dedicated swap file /swap-gym and remove its fstab entry, but keep the file.",
+    "hint": "Review swapoff and fstab.",
+    "setup": "swapoff /swap-gym 2>/dev/null || true; rm -f /swap-gym; install -m 600 /dev/null /swap-gym; dd if=/dev/zero of=/swap-gym bs=1M count=64 status=none; mkswap /swap-gym; sed -i '\\|^/swap-gym[[:space:]]|d' /etc/fstab; printf '/swap-gym none swap defaults 0 0\\n' >> /etc/fstab; swapon /swap-gym",
+    "checks": [
+      "test -f /swap-gym",
+      "! swapon --noheadings --raw --show=NAME | grep -Fx /swap-gym",
+      "! findmnt --fstab -rn -S /swap-gym | grep ."
+    ],
+    "requires": [
+      "mkswap",
+      "swapon",
+      "swapoff"
+    ]
   }
 ]
