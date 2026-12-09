@@ -67,44 +67,63 @@ def tools_available(task):
         return workbench.transfer_labs.sftp_server() is not None
     return True
 
-def choose_tasks(count,system,iface=None,disk=None):
-    cfg=config(ROOT)
-    history=read_history(ROOT)
-    round_no=history['rounds']+1
-    pool=[t for t in TASKS if tools_available(t) and t['kind'] not in ('cpu','journal','block') and (not t.get('interface') or iface) and (not t.get('disk') or disk)]
-    modules=cfg['modules']
-    selected=[]
+def training_category(t):
+    group, kind, tid = t['group'], t['kind'], t['id']
+    if group == 'network':
+        if kind.startswith(('ipv6_', 'cidr_')) or kind in ('same_subnet', 'gateway_subnet'):
+            return 'network-analysis'
+        return 'network-configuration'
+    if group == 'storage' or tid in ('recovery-nfs-mount', 'recovery-autofs-map', 'workbench-nfs-export') or kind in ('disk', 'mounts', 'block', 'root_fs', 'largest'):
+        return 'storage'
+    if tid.startswith(('native-rpm-', 'native-flatpak', 'native-cron', 'native-at', 'native-user-cron')) or tid in ('recovery-timer', 'recovery-tmpfiles', 'practical-rpm'):
+        return 'software-scheduling'
+    if group == 'permissions' or tid.startswith(('workbench-selinux', 'workbench-sudo', 'workbench-account', 'workbench-login', 'practical-accounts', 'practical-membership', 'practical-expiry', 'practical-shared', 'practical-ssh', 'practical-acl', 'workbench-acl', 'recovery-ssh', 'native-account')) or kind in ('whoami', 'uid'):
+        return 'accounts-security'
+    if tid.startswith(('native-firewall', 'workbench-firewall', 'workbench-hosts')):
+        return 'network-configuration'
+    if group in ('files', 'shell', 'practical') or tid in ('workbench-loop-report', 'workbench-rsync-mirror'):
+        return 'essential-tools'
+    return 'system-operations'
+
+
+TRAINING_CATEGORIES = ('network-analysis', 'network-configuration', 'storage',
+                       'system-operations', 'software-scheduling',
+                       'accounts-security', 'essential-tools')
+
+
+def choose_tasks(count, system, iface=None, disk=None):
+    pool = [t for t in TASKS if tools_available(t)
+            and t['kind'] not in ('cpu', 'journal', 'block')
+            and (not t.get('interface') or iface)
+            and (not t.get('disk') or disk)]
+    selected = []
+
     def compatible(t):
-        return t['id'] not in {x['id'] for x in selected} and (not t.get('conflict') or t['conflict'] not in {x.get('conflict') for x in selected}) and (t['kind'] not in ('move','signal') or not any(x['kind']==t['kind'] for x in selected))
-    # Network and storage are part of every ordinary session, not optional labs.
-    for module in modules:
-        if not module.get('enabled',True) or round_no % module.get('every',1):
-            continue
-        groups=module.get('groups',[module['name']])
-        for _ in range(module['count']):
-            if len(selected)>=count:break
-            options=[t for t in pool if t['group'] in groups and compatible(t)]
-            # Prefer a real interface task once per round when a NIC is supplied.
-            if module['name']=='network' and iface and not any(x.get('interface') for x in selected):
-                options=[t for t in options if t.get('interface')] or options
-            elif module['name']=='network':
-                analysis=[t for t in options if t['kind'].startswith(('ipv6_','cidr_')) or t['kind'] in ('same_subnet','gateway_subnet')]
-                if analysis:options=analysis
-            # Prefer actual disk work when a disk is supplied.
-            if module['name']=='storage' and disk:
-                options=[t for t in options if t.get('disk')] or options
-            if options:selected.append(pick(options,history,cfg))
-    enabled={g for m in modules if m.get('enabled',True) for g in m.get('groups',[m['name']])}
-    while len(selected)<count:
-        options=[t for t in pool if t['group'] in enabled and compatible(t)]
-        if not options:break
-        selected.append(pick(options,history,cfg))
-    random.shuffle(selected)
+        return (t['id'] not in {x['id'] for x in selected}
+                and (not t.get('conflict') or t['conflict'] not in {x.get('conflict') for x in selected})
+                and (t['kind'] not in ('move', 'signal') or not any(x['kind'] == t['kind'] for x in selected)))
+
+    def pick_family(options):
+        families = {}
+        for task in options:
+            tid = task['id']
+            family = tid[:-2] if tid.endswith(('-A', '-B')) else tid
+            families.setdefault(family, []).append(task)
+        return random.choice(random.choice(list(families.values())))
+
+    categories = list(TRAINING_CATEGORIES)
+    while len(selected) < count:
+        before = len(selected)
+        for category in categories:
+            if len(selected) >= count:
+                break
+            options = [t for t in pool if training_category(t) == category and compatible(t)]
+            if options:
+                selected.append(pick_family(options))
+        if len(selected) == before:
+            break
     return selected
 
-def pick(opts,history,cfg):
-    weights=[weight_for(t,history,cfg) for t in opts]
-    return random.choices(opts,weights=weights,k=1)[0]
 
 def prepare(t,i,port,iface,disk=None):
     rng=random.Random(i*199+int(time.time_ns()))
