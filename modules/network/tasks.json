@@ -557,5 +557,44 @@
     "requires": [
       "getent"
     ]
+  },
+  {
+    "id": "analysis-ipv4-valid-host",
+    "group": "network",
+    "kind": "native",
+    "training_category": "network-analysis",
+    "description": "Is 192.0.2.31 a usable host address in a conventional 192.0.2.0/27 subnet? Record YES or NO in {result}.",
+    "hint": "Distinguish network, broadcast and host addresses.",
+    "setup": "true",
+    "checks": [
+      "test \"$(tr '[:lower:]' '[:upper:]' < {result})\" = NO"
+    ],
+    "requires": []
+  },
+  {
+    "id": "analysis-ipv6-equivalence",
+    "group": "network",
+    "kind": "native",
+    "training_category": "network-analysis",
+    "description": "Do 2001:db8:0:1:0:0:0:1 and 2001:db8:0:1::1 represent the same address? Record YES or NO in {result}.",
+    "hint": "Expand and compare IPv6 notation.",
+    "setup": "true",
+    "checks": [
+      "test \"$(tr '[:lower:]' '[:upper:]' < {result})\" = YES"
+    ],
+    "requires": []
+  },
+  {
+    "id": "analysis-ipv6-route-choice",
+    "group": "network",
+    "kind": "native",
+    "training_category": "network-analysis",
+    "description": "Routes exist for 2001:db8::/32, 2001:db8:1234::/48 and ::/0. Which prefix matches destination 2001:db8:1234:{number}::1 most specifically? Record only the selected prefix in {result}.",
+    "hint": "Review longest-prefix matching.",
+    "setup": "true",
+    "checks": [
+      "test \"$(cat {result})\" = 2001:db8:1234::/48"
+    ],
+    "requires": []
   }
 ]
