@@ -278,5 +278,25 @@
     "requires": [
       "chronyc"
     ]
+  },
+  {
+    "id": "workbench-process-terminate",
+    "group": "workbench",
+    "kind": "workbench",
+    "operation": "process_terminate",
+    "description": "Gracefully terminate a running worker.",
+    "hint": "Review kill and SIGTERM.",
+    "tier": "daily",
+    "difficulty": "basic"
+  },
+  {
+    "id": "workbench-process-threads",
+    "group": "workbench",
+    "kind": "workbench",
+    "operation": "process_threads",
+    "description": "Inspect the number of threads in a running worker.",
+    "hint": "Review ps and top thread display.",
+    "tier": "daily",
+    "difficulty": "basic"
   }
 ]
