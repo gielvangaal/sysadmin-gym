@@ -79,7 +79,8 @@
     ],
     "requires": [
       "sshd"
-    ]
+    ],
+    "conflict": "ssh"
   },
   {
     "id": "practical-boot-target",
@@ -221,5 +222,26 @@
     "requires": [
       "systemctl"
     ]
+  },
+  {
+    "id": "recovery-nfs-unmount",
+    "group": "recovery",
+    "kind": "native",
+    "training_category": "storage",
+    "description": "Unmount the practice NFS filesystem at /mnt/gym-nfs and remove its persistent mount entry. Preserve the running NFS server and its export.",
+    "hint": "Review umount, findmnt and fstab.",
+    "setup": "mkdir -p /srv/gym-export /mnt/gym-nfs /etc/exports.d; echo gym-nfs-ok > /srv/gym-export/report.txt; echo '/srv/gym-export 127.0.0.1(ro,sync)' > /etc/exports.d/gym.exports; systemctl enable --now nfs-server; exportfs -ra; umount /mnt/gym-nfs 2>/dev/null || true; sed -i '\\|[[:space:]]/mnt/gym-nfs[[:space:]]|d' /etc/fstab; printf 'localhost:/srv/gym-export /mnt/gym-nfs nfs defaults 0 0\\n' >> /etc/fstab; mount /mnt/gym-nfs",
+    "checks": [
+      "! mountpoint -q /mnt/gym-nfs",
+      "! findmnt --fstab -rn -M /mnt/gym-nfs | grep .",
+      "systemctl is-active --quiet nfs-server",
+      "exportfs -s | grep -F /srv/gym-export"
+    ],
+    "requires": [
+      "exportfs",
+      "mount.nfs",
+      "mountpoint"
+    ],
+    "conflict": "nfs"
   }
 ]
