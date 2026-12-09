@@ -147,5 +147,79 @@
       "exportfs"
     ],
     "conflict": "nfs"
+  },
+  {
+    "id": "recovery-root-password",
+    "group": "recovery",
+    "kind": "native",
+    "description": "Using the VM console, interrupt the boot process and regain superuser access. Reset the root password to {password}, restore SELinux labeling if required, and boot normally. Do not use sudo to change the password before reboot. VM snapshot required.",
+    "hint": "Review GRUB, rd.break, remounting the system root and SELinux relabeling.",
+    "setup": "install -d -o {user} {target}; cat /proc/sys/kernel/random/boot_id > {target}/boot-id; passwd -l root",
+    "checks": [
+      "test \"$(cat /proc/sys/kernel/random/boot_id)\" != \"$(cat {target}/boot-id)\"",
+      "python3 -c 'import ctypes,ctypes.util,subprocess; h=subprocess.check_output([\"getent\",\"shadow\",\"root\"],text=True).split(\":\")[1]; lib=ctypes.CDLL(ctypes.util.find_library(\"crypt\") or \"libcrypt.so.2\"); lib.crypt.argtypes=[ctypes.c_char_p,ctypes.c_char_p]; lib.crypt.restype=ctypes.c_char_p; assert not h.startswith((\"!\",\"*\")) and lib.crypt(b\"{password}\",h.encode())==h.encode()'",
+      "systemctl is-active --quiet multi-user.target"
+    ],
+    "requires": [
+      "grubby",
+      "passwd",
+      "python3",
+      "systemctl"
+    ],
+    "conflict": "boot"
+  },
+  {
+    "id": "recovery-fstab-boot",
+    "group": "recovery",
+    "kind": "native",
+    "description": "A broken mandatory fstab mount prevents a normal boot. Reboot using the VM console, recover access, remove only the invalid /mnt/gym-broken entry and reboot normally. Keep all other mounts. VM snapshot required.",
+    "hint": "Review emergency mode, journalctl and fstab.",
+    "setup": "install -d -o {user} {target}; cat /proc/sys/kernel/random/boot_id > {target}/boot-id; mkdir -p /mnt/gym-broken; sed -i '\\|[[:space:]]/mnt/gym-broken[[:space:]]|d' /etc/fstab; printf 'UUID=11111111-2222-4333-8444-555555555555 /mnt/gym-broken ext4 defaults,x-systemd.device-timeout=5s 0 0\\n' >> /etc/fstab",
+    "checks": [
+      "test \"$(cat /proc/sys/kernel/random/boot_id)\" != \"$(cat {target}/boot-id)\"",
+      "! findmnt --fstab -rn -M /mnt/gym-broken | grep .",
+      "systemctl is-active --quiet multi-user.target"
+    ],
+    "requires": [
+      "findmnt",
+      "systemctl",
+      "grubby"
+    ],
+    "conflict": "boot"
+  },
+  {
+    "id": "recovery-manual-target",
+    "group": "recovery",
+    "kind": "native",
+    "description": "Boot once into multi-user.target using the bootloader's temporary kernel command line. Do not change the default boot target. Use the VM console.",
+    "hint": "Review one-time GRUB kernel arguments and systemd.unit.",
+    "setup": "install -d -o {user} {target}; cat /proc/sys/kernel/random/boot_id > {target}/boot-id; systemctl get-default > {target}/default-target",
+    "checks": [
+      "test \"$(cat /proc/sys/kernel/random/boot_id)\" != \"$(cat {target}/boot-id)\"",
+      "grep -Eq '(^| )systemd.unit=multi-user.target( |$)' /proc/cmdline",
+      "systemctl is-active --quiet multi-user.target",
+      "test \"$(systemctl get-default)\" = \"$(cat {target}/default-target)\""
+    ],
+    "requires": [
+      "grubby",
+      "systemctl"
+    ],
+    "conflict": "boot"
+  },
+  {
+    "id": "recovery-service-stop",
+    "group": "recovery",
+    "kind": "native",
+    "description": "Stop and disable the dedicated practice service gym-control.service. Leave its unit file intact.",
+    "hint": "Review systemctl stop and disable.",
+    "setup": "printf '[Unit]\\nDescription=Gym practice service\\n[Service]\\nType=simple\\nExecStart=/usr/bin/sleep infinity\\n[Install]\\nWantedBy=multi-user.target\\n' > /etc/systemd/system/gym-control.service; systemctl daemon-reload; systemctl enable --now gym-control.service",
+    "checks": [
+      "test -f /etc/systemd/system/gym-control.service",
+      "test \"$(systemctl is-active gym-control.service || true)\" = inactive",
+      "test \"$(systemctl is-enabled gym-control.service || true)\" = disabled"
+    ],
+    "requires": [
+      "systemctl"
+    ]
   }
 ]
