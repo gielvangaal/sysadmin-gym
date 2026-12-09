@@ -53,7 +53,7 @@
     }
   ],
   "adaptive": {
-    "enabled": true,
+    "enabled": false,
     "base_weight": 1,
     "failure_bonus": 1.7,
     "topic_failure_bonus": 0.6,
