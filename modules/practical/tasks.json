@@ -504,5 +504,22 @@
       "tar",
       "bzip2"
     ]
+  },
+  {
+    "id": "native-account-switch-user",
+    "group": "practical",
+    "kind": "native",
+    "description": "Switch to the local user gymswitch in a login shell and create /home/gymswitch/identity.txt containing the username and home directory on separate lines. The file must belong to gymswitch. Use the supplied password {password} if needed.",
+    "hint": "Review su -, id, whoami and HOME.",
+    "setup": "id gymswitch >/dev/null 2>&1 || useradd -m -s /bin/bash gymswitch; usermod -s /bin/bash gymswitch; printf 'gymswitch:%s\\n' {password} | chpasswd; rm -f /home/gymswitch/identity.txt",
+    "checks": [
+      "test \"$(stat -c %U /home/gymswitch/identity.txt)\" = gymswitch",
+      "test \"$(cat /home/gymswitch/identity.txt)\" = \"$(printf 'gymswitch\\n/home/gymswitch')\""
+    ],
+    "requires": [
+      "su",
+      "useradd",
+      "chpasswd"
+    ]
   }
 ]
