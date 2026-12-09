@@ -4,6 +4,7 @@ import os
 import random
 import re
 import secrets
+import shlex
 import signal
 import stat
 import subprocess
@@ -13,17 +14,32 @@ import uuid
 from pathlib import Path
 from . import admin_files, namespace_labs, package_labs, storage_labs, transfer_labs, user_services
 
-PROCESS_OPERATIONS = {'process_pause', 'process_resume', 'process_nice', 'process_terminate', 'process_threads'}
+PROCESS_OPERATIONS = {'process_pause', 'process_resume', 'process_nice', 'process_terminate',
+                      'process_threads', 'process_start', 'process_start_nice',
+                      'process_cpu', 'process_memory'}
 WORKER = """
 import os
+import sys
 import time
-os.setsid()
+import json
+from pathlib import Path
+try:
+    os.setsid()
+except PermissionError:
+    pass
+profile = sys.argv[2] if len(sys.argv) > 2 else 'normal'
+if profile == 'manual':
+    pid = os.getpid()
+    started = Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[19]
+    Path(sys.argv[1], '.worker.json').write_text(json.dumps({'pid': pid, 'started': started}))
+memory = bytearray(48 * 1024 * 1024) if profile == 'highmem' else bytearray(1024)
 deadline = time.monotonic() + 1800
 while time.monotonic() < deadline:
-    busy = time.monotonic() + 0.01
+    busy_time = 0.16 if profile == 'highcpu' else 0.01
+    busy = time.monotonic() + busy_time
     while time.monotonic() < busy:
         pass
-    time.sleep(0.19)
+    time.sleep(0.2 - busy_time)
 """
 
 
@@ -42,9 +58,12 @@ def process_status(pid):
     return fields[0], int(fields[16]), fields[19]
 
 
-def launch_worker(root):
+def launch_worker(root, profile=None):
+    args = [sys.executable, '-c', WORKER, str(root)]
+    if profile:
+        args.append(profile)
     pid = os.posix_spawn(
-        sys.executable, [sys.executable, '-c', WORKER, str(root)], os.environ,
+        sys.executable, args, os.environ,
         file_actions=[
             (os.POSIX_SPAWN_OPEN, 0, os.devnull, os.O_RDONLY, 0),
             (os.POSIX_SPAWN_OPEN, 1, os.devnull, os.O_WRONLY, 0),
@@ -63,7 +82,7 @@ def launch_worker(root):
 
 
 def stop_workers(workspace):
-    for path in workspace.glob('ex[0-9][0-9]/.worker.json'):
+    for path in workspace.glob('ex[0-9][0-9]/**/.worker.json'):
         try:
             worker = json.loads(path.read_text())
             pid = worker['pid']
@@ -71,7 +90,9 @@ def stop_workers(workspace):
             try:
                 if process_status(pid)[2] == worker['started']:
                     command = Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')
-                    if command[1:] == [b'-c', WORKER.encode(), os.fsencode(path.parent), b'']:
+                    if (command[1:4] == [b'-c', WORKER.encode(), os.fsencode(path.parent)]
+                            and command[4:] in ([b''], [b'manual', b''], [b'highcpu', b''],
+                                                [b'normal', b''], [b'highmem', b''])):
                         signal.pidfd_send_signal(with_pid, signal.SIGKILL)
                         try:
                             os.waitpid(pid, 0)
@@ -101,6 +122,27 @@ def prepare(task):
         goal = transfer_labs.prepare(task, root)
     elif operation in package_labs.OPERATIONS:
         goal = package_labs.prepare(task, root)
+    elif operation in ('process_start', 'process_start_nice'):
+        script = root / 'task101.sh'
+        args = [sys.executable, '-c', WORKER, str(root), 'manual']
+        script.write_text('#!/bin/bash\nexec ' + shlex.join(args) + '\n')
+        script.chmod(0o644)
+        priority = ' with nice value 10' if operation == 'process_start_nice' else ''
+        goal = f'Give {script} execute permission and start it in the background{priority}. Leave it running as your regular user.'
+    elif operation in ('process_cpu', 'process_memory'):
+        profiles = ['normal', 'highcpu' if operation == 'process_cpu' else 'highmem']
+        random.shuffle(profiles)
+        task['workers'] = []
+        for i, profile in enumerate(profiles):
+            directory = root / f'worker{i+1}'
+            directory.mkdir()
+            worker, _ = launch_worker(directory, profile)
+            task['workers'].append(worker)
+            if profile != 'normal':
+                task['answer_pid'] = worker['pid']
+        pids = ', '.join(str(w['pid']) for w in task['workers'])
+        metric = 'CPU' if operation == 'process_cpu' else 'resident memory'
+        goal = f'Compare the real workers with PIDs {pids}. Record only the PID using the most {metric} in {root / "answer.txt"}.'
     elif operation in PROCESS_OPERATIONS:
         worker, nice = launch_worker(root)
         task['worker'] = worker
@@ -259,6 +301,26 @@ def check(task):
         return transfer_labs.check(task, root)
     if operation in package_labs.OPERATIONS:
         return package_labs.check(task, root)
+    if operation in ('process_start', 'process_start_nice'):
+        try:
+            worker = json.loads((root / '.worker.json').read_text())
+            pid = worker['pid']
+            state, nice, started = process_status(pid)
+            command = Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')
+            return (started == worker['started'] and state in ('R', 'S')
+                    and Path(f'/proc/{pid}').stat().st_uid == os.getuid()
+                    and command[1:] == [b'-c', WORKER.encode(), os.fsencode(root), b'manual', b'']
+                    and os.access(root / 'task101.sh', os.X_OK)
+                    and (operation != 'process_start_nice' or nice == 10))
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+    if operation in ('process_cpu', 'process_memory'):
+        try:
+            return (all(process_status(w['pid'])[2] == w['started']
+                        and process_status(w['pid'])[0] in ('R', 'S') for w in task['workers'])
+                    and (root / 'answer.txt').read_text().strip() == str(task['answer_pid']))
+        except (OSError, ValueError):
+            return False
     if operation in PROCESS_OPERATIONS:
         worker = task['worker']
         try:
