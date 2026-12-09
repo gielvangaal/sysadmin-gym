@@ -82,9 +82,12 @@ class StorageLabTests(ExerciseCase):
         with self.assertRaisesRegex(SystemExit, 'Release active practice storage'):
             cli.reset(None)
 
-    def test_default_round_excludes_storage(self):
-        for _ in range(4):
-            self.assertNotIn('storage', {task['group'] for task in cli.choose_tasks(7, False)})
+    def test_default_round_includes_storage_without_extra_disk(self):
+        with patch.object(cli, 'tools_available', return_value=True):
+            for _ in range(4):
+                selected = cli.choose_tasks(7, False)
+                self.assertIn('storage', {cli.training_category(t) for t in selected})
+                self.assertFalse(any(t.get('disk') for t in selected))
 
 
 if __name__ == '__main__':
