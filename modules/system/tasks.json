@@ -159,5 +159,38 @@
       "flatpak"
     ],
     "conflict": "flatpak"
+  },
+  {
+    "id": "native-user-cron",
+    "group": "system",
+    "kind": "native",
+    "description": "Schedule a recurring job as your regular user that writes the date to /tmp/gym-user-cron.log every minute. Keep existing cron entries.",
+    "hint": "Review crontab -e.",
+    "setup": "rm -f /tmp/gym-user-cron.log; systemctl enable --now crond; (crontab -u \"$SUDO_USER\" -l 2>/dev/null || true) | sed '/gym-user-cron\\.log/d' | crontab -u \"$SUDO_USER\" -",
+    "checks": [
+      "crontab -u \"$SUDO_USER\" -l | grep -E '^\\* \\* \\* \\* \\* .*gym-user-cron\\.log'",
+      "test -s /tmp/gym-user-cron.log",
+      "test \"$(stat -c %U /tmp/gym-user-cron.log)\" = \"$SUDO_USER\""
+    ],
+    "requires": [
+      "crontab",
+      "systemctl"
+    ]
+  },
+  {
+    "id": "native-at-job",
+    "group": "system",
+    "kind": "native",
+    "description": "Schedule a one-time job as your regular user, 15 minutes or more in the future, that writes a date to /tmp/gym-at.log.",
+    "hint": "Review at and atq.",
+    "setup": "systemctl enable --now atd; rm -f /tmp/gym-at.log",
+    "checks": [
+      "for job in $(atq | awk -v u=\"$SUDO_USER\" '$NF==u {print $1}'); do at -c \"$job\" | grep -E '^[^#]*date.*gym-at\\.log' && exit 0; done; exit 1"
+    ],
+    "requires": [
+      "at",
+      "atq",
+      "systemctl"
+    ]
   }
 ]
