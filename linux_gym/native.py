@@ -1,6 +1,7 @@
 """Native RHEL exercises: prepare and grade the real VM, never an alternate root."""
 import datetime
 import os
+import pwd
 import random
 import secrets
 import shlex
@@ -24,7 +25,9 @@ def prepare(task, iface, disk):
             'expiry_days':(today-datetime.date(1970,1,1)).days,
             'password':'Gym-'+secrets.token_hex(5)+'Aa9',
             'fixture':str(Path(__file__).resolve().parents[1]/'fixtures'/'rpm'),
-            'iface':iface or '', 'disk':disk or ''}
+            'iface':iface or '', 'disk':disk or '',
+            'user':pwd.getpwuid(os.getuid()).pw_name,
+            'target':t.get('target',''), 'result':t.get('result','')}
     # Explicit devices refer to real VM hardware. The VM snapshot is the rollback.
     if t.get('interface'):
         if not iface:
