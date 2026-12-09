@@ -319,5 +319,28 @@
       "pvremove",
       "blkid"
     ]
+  },
+  {
+    "id": "storage-native-swap-partition",
+    "group": "storage",
+    "kind": "native",
+    "description": "The loop-backed spare disk {target}/disk.img already has an ext4 partition. Add a second 64 MiB swap partition (65–129 MiB), activate it, and preserve the first filesystem and its marker. After grading, deactivate this swap partition and detach the exercise loop device before reset.",
+    "hint": "Review losetup, lsblk, parted, partprobe, mkswap and swapon.",
+    "setup": "install -d -o {user} {target}; truncate -s 256M {target}/disk.img; parted -s {target}/disk.img mklabel gpt mkpart primary ext4 1MiB 65MiB; loop=$(losetup --find --show --partscan {target}/disk.img); udevadm settle; mkfs.ext4 -q -F \"${loop}p1\"; printf 'preserve me\\n' > {target}/marker; debugfs -w -R \"write {target}/marker /marker\" \"${loop}p1\" >/dev/null 2>&1; rm {target}/marker",
+    "checks": [
+      "loop=$(losetup -j {target}/disk.img | cut -d: -f1); test -b \"${loop}p2\"; test \"$(blockdev --getsize64 \"${loop}p2\")\" = 67108864; test \"$(blkid -p -s TYPE -o value \"${loop}p2\")\" = swap; swapon --noheadings --raw --show=NAME | grep -Fx \"${loop}p2\"",
+      "sfdisk --json {target}/disk.img | python3 -c 'import json,sys; p=json.load(sys.stdin)[\"partitiontable\"]; s=p.get(\"sectorsize\",512); assert p[\"label\"]==\"gpt\" and [(x[\"start\"]*s,x[\"size\"]*s) for x in p[\"partitions\"]]==[(1048576,67108864),(68157440,67108864)]'",
+      "loop=$(losetup -j {target}/disk.img | cut -d: -f1); debugfs -R 'cat /marker' \"${loop}p1\" 2>/dev/null | grep -Fx 'preserve me'"
+    ],
+    "requires": [
+      "losetup",
+      "parted",
+      "sfdisk",
+      "udevadm",
+      "mkfs.ext4",
+      "debugfs",
+      "mkswap",
+      "swapon"
+    ]
   }
 ]
