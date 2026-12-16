@@ -187,7 +187,8 @@
       "systemctl is-active --quiet crond",
       "systemctl is-enabled --quiet crond",
       "test -s /var/log/gym-cron.log && find /var/log/gym-cron.log -mmin -3 | grep -q .",
-      "{ crontab -l -u root 2>/dev/null || true; cat /etc/cron.d/* 2>/dev/null || true; } | grep -E '^[*] [*] [*] [*] [*] .*gym-cron.log'"
+      "( crontab -l -u root 2>/dev/null | grep -Eq '^[[:space:]]*(\\*|\\*/1)([[:space:]]+(\\*|\\*/1)){4}[[:space:]]+[^[:space:]#]' ) || ( cat /etc/crontab /etc/cron.d/* 2>/dev/null | grep -Eq '^[[:space:]]*(\\*|\\*/1)([[:space:]]+(\\*|\\*/1)){4}[[:space:]]+root[[:space:]]+[^[:space:]#]' )",
+      "line=$(tail -n 1 /var/log/gym-cron.log) && test -n \"$line\" && test \"$(date -d \"$line\" +%F 2>/dev/null)\" = \"$(date -r /var/log/gym-cron.log +%F)\""
     ],
     "requires": [
       "crontab"
